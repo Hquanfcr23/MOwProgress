@@ -126,6 +126,10 @@ dialog[open] { animation: appear .2s ease-out; }
 dialog::backdrop { background: #18163580; }
 .dialog-head, .dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dialog-actions { margin-top: 22px; justify-content: flex-end; }
+.delete-link { justify-self: start; min-height: 36px; border: 0; border-radius: 8px; padding: 6px 9px; background: transparent; color: #a62438; font-weight: 650; }
+.delete-link:hover { background: #ffedf0; }
+.primary.danger { background: #a62438; }
+.primary.danger:hover { background: #861b2c; box-shadow: none; }
 #fields { display: grid; gap: 14px; margin-top: 15px; }
 label { display: grid; gap: 5px; font-weight: 650; font-size: .9rem; }
 input, select { width: 100%; min-width: 0; border: 1px solid #cbd0e3; border-radius: 9px; padding: 9px 11px; color: inherit; background: white; }

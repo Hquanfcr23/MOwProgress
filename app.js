@@ -95,9 +95,11 @@ function scheduledOn(task, day) {
 }
 
 function totalXp(skill) {
-  return skill.tasks.reduce((sum, task) => {
-    return Object.values(task.results).reduce((subtotal, xp) => subtotal + BigInt(xp), sum);
-  }, 0n);
+  return skill.tasks.reduce((sum, task) => sum + taskXp(task), 0n);
+}
+
+function taskXp(task) {
+  return Object.values(task.results).reduce((sum, xp) => sum + BigInt(xp), 0n);
 }
 
 function node(tag, className, label) {
@@ -172,7 +174,8 @@ function readBackup(text) {
     throw new Error("Dữ liệu không hợp lệ");
   }
   const ids = new Set(data.skills.map((skill) => skill.id));
-  if (ids.size !== data.skills.length || !ids.has(data.active)) throw new Error("Kỹ năng không hợp lệ");
+  const hasValidActive = ids.size ? ids.has(data.active) : data.active === null;
+  if (ids.size !== data.skills.length || !hasValidActive) throw new Error("Kỹ năng không hợp lệ");
   return data;
 }
 
@@ -399,20 +402,43 @@ function input(type, name, value = "") {
   return control;
 }
 
-function openDialog(title, saveLabel, elements, submit) {
+function openDialog(title, saveLabel, elements, submit, destructive = false) {
+  const saveButton = get("save-button");
   get("dialog-title").textContent = title;
-  get("save-button").textContent = saveLabel;
+  saveButton.textContent = saveLabel;
+  saveButton.classList.toggle("danger", destructive);
   fields.replaceChildren(...elements);
   submitDialog = submit;
   dialog.setAttribute("aria-labelledby", "dialog-title");
-  dialog.showModal();
-  fields.querySelector("input, select")?.focus();
+  if (!dialog.open) dialog.showModal();
+  if (destructive) get("cancel-dialog").focus();
+  else fields.querySelector("input, select")?.focus();
+}
+
+function confirmDelete(label, description, remove) {
+  openDialog(label, label, [node("p", "", description)], remove, true);
 }
 
 function openSkill(skill) {
   const name = input("text", "name", skill?.name);
   name.maxLength = 60;
-  openDialog(skill ? "Đổi tên kỹ năng" : "Thêm kỹ năng", skill ? "Lưu tên" : "Tạo kỹ năng", [field("Tên kỹ năng", name)], () => {
+  const elements = [field("Tên kỹ năng", name)];
+  if (skill) {
+    elements.push(button("delete-link", "Xóa kỹ năng", () => confirmDelete("Xóa kỹ năng",
+      "Xóa “" + skill.name + "” cùng toàn bộ nhiệm vụ và " + number.format(totalXp(skill)) + " XP của kỹ năng này.", () => {
+        const saved = commit((next) => {
+          const index = next.skills.findIndex((item) => item.id === skill.id);
+          next.skills.splice(index, 1);
+          next.active = next.skills[index]?.id ?? next.skills[index - 1]?.id ?? null;
+        });
+        if (saved) {
+          selectedSkill = state.active;
+          notify("Đã xóa kỹ năng.");
+        }
+        return saved;
+      })));
+  }
+  openDialog(skill ? "Đổi tên kỹ năng" : "Thêm kỹ năng", skill ? "Lưu tên" : "Tạo kỹ năng", elements, () => {
     if (skill) return commit((next) => { skillIn(next).name = name.value.trim(); });
     const skillId = id();
     const saved = commit((next) => {
@@ -438,6 +464,18 @@ function openTask(skillId, task) {
   ];
   if (task && Object.keys(task.results).length) {
     elements.push(node("p", "sub", "Kết quả và XP đã ghi vẫn nằm ở ngày cũ khi bạn đổi lịch."));
+  }
+  if (task) {
+    const description = "Xóa “" + task.name + "” và mọi lần xuất hiện trên lịch. "
+      + number.format(taskXp(task)) + " XP đã ghi cho nhiệm vụ này sẽ được trừ.";
+    elements.push(button("delete-link", "Xóa nhiệm vụ", () => confirmDelete("Xóa nhiệm vụ", description, () => {
+      const saved = commit((next) => {
+        const skill = next.skills.find((item) => item.id === skillId);
+        skill.tasks = skill.tasks.filter((item) => item.id !== task.id);
+      });
+      if (saved) notify("Đã xóa nhiệm vụ.");
+      return saved;
+    })));
   }
   openDialog(task ? "Sửa nhiệm vụ" : "Thêm nhiệm vụ", "Lưu nhiệm vụ", elements, () => {
     const schedule = { name: name.value.trim(), start: date.value, daily: frequency.value === "daily" };
@@ -498,7 +536,7 @@ form.addEventListener("submit", (event) => {
     if (taskId) target = document.querySelector('[data-task-id="' + CSS.escape(taskId) + '"]');
     if (editTaskId) target = document.querySelector('[data-edit-task-id="' + CSS.escape(editTaskId) + '"]');
     if (opener.classList.contains("rename-skill")) target = document.querySelector(".rename-skill");
-    (target ?? document.querySelector('.day[aria-pressed="true"]'))?.focus();
+    (target ?? document.querySelector('.day[aria-pressed="true"]') ?? get("new-skill")).focus();
   }
 });
 get("new-skill").addEventListener("click", () => openSkill());
