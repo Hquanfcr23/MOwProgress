@@ -242,10 +242,12 @@ function render() {
   const hero = node("section", "hero");
   const introduction = node("div", "hero-intro");
   const title = node("div", "skill-title");
-  const rename = button("rename-skill", undefined, () => openSkill(skill), "Đổi tên kỹ năng");
-  rename.title = "Đổi tên kỹ năng";
-  rename.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 6.5l4 4M5 19l4.3-.9L19.4 8a1.9 1.9 0 000-2.7l-.7-.7a1.9 1.9 0 00-2.7 0L6 14.7 5 19z"/></svg>';
-  title.append(node("h1", "", skill.name), rename);
+  const actions = node("div", "edit-actions");
+  actions.append(
+    button("action-button edit-action rename-skill", "Sửa", () => openSkill(skill), "Sửa tên kỹ năng"),
+    button("action-button delete-action", "Xóa", () => deleteSkill(skill), "Xóa kỹ năng")
+  );
+  title.append(node("h1", "", skill.name), actions);
   introduction.append(node("small", "", "Tiến độ kỹ năng"), title);
   const xp = node("div", "xp-card");
   const points = node("strong", "xp-value", number.format(totalXp(skill)));
@@ -375,10 +377,12 @@ function renderTasks(skills) {
     if (overall) name.append(node("small", "", skill.name));
     if (task.daily && scheduledOn(task, day)) name.append(node("small", "", "Hằng ngày"));
     const status = done ? "Đã xong · +" + number.format(task.results[day]) + " XP" : "Chưa xong";
-    const edit = button("secondary edit-task", "Sửa", () => openTask(skill.id, task), "Sửa nhiệm vụ: " + task.name);
+    const edit = button("action-button edit-action", "Sửa", () => openTask(skill.id, task), "Sửa nhiệm vụ: " + task.name);
     edit.dataset.editTaskId = check.dataset.taskId;
+    const buttons = node("div", "edit-actions");
+    buttons.append(edit, button("action-button delete-action", "Xóa", () => deleteTask(skill.id, task), "Xóa nhiệm vụ: " + task.name));
     const actions = node("div", "task-actions");
-    actions.append(node("span", "task-status", status), edit);
+    actions.append(node("span", "task-status", status), buttons);
     row.append(check, name, actions);
     list.append(row);
   }
@@ -419,25 +423,39 @@ function confirmDelete(label, description, remove) {
   openDialog(label, label, [node("p", "", description)], remove, true);
 }
 
+function deleteSkill(skill) {
+  const description = "Xóa “" + skill.name + "” cùng toàn bộ nhiệm vụ và " + number.format(totalXp(skill)) + " XP của kỹ năng này.";
+  confirmDelete("Xóa kỹ năng", description, () => {
+    const saved = commit((next) => {
+      const index = next.skills.findIndex((item) => item.id === skill.id);
+      next.skills.splice(index, 1);
+      next.active = next.skills[index]?.id ?? next.skills[index - 1]?.id ?? null;
+    });
+    if (saved) {
+      selectedSkill = state.active;
+      notify("Đã xóa kỹ năng.");
+    }
+    return saved;
+  });
+}
+
+function deleteTask(skillId, task) {
+  const description = "Xóa “" + task.name + "” và mọi lần xuất hiện trên lịch. "
+    + number.format(taskXp(task)) + " XP đã ghi cho nhiệm vụ này sẽ được trừ.";
+  confirmDelete("Xóa nhiệm vụ", description, () => {
+    const saved = commit((next) => {
+      const skill = next.skills.find((item) => item.id === skillId);
+      skill.tasks = skill.tasks.filter((item) => item.id !== task.id);
+    });
+    if (saved) notify("Đã xóa nhiệm vụ.");
+    return saved;
+  });
+}
+
 function openSkill(skill) {
   const name = input("text", "name", skill?.name);
   name.maxLength = 60;
   const elements = [field("Tên kỹ năng", name)];
-  if (skill) {
-    elements.push(button("delete-link", "Xóa kỹ năng", () => confirmDelete("Xóa kỹ năng",
-      "Xóa “" + skill.name + "” cùng toàn bộ nhiệm vụ và " + number.format(totalXp(skill)) + " XP của kỹ năng này.", () => {
-        const saved = commit((next) => {
-          const index = next.skills.findIndex((item) => item.id === skill.id);
-          next.skills.splice(index, 1);
-          next.active = next.skills[index]?.id ?? next.skills[index - 1]?.id ?? null;
-        });
-        if (saved) {
-          selectedSkill = state.active;
-          notify("Đã xóa kỹ năng.");
-        }
-        return saved;
-      })));
-  }
   openDialog(skill ? "Đổi tên kỹ năng" : "Thêm kỹ năng", skill ? "Lưu tên" : "Tạo kỹ năng", elements, () => {
     if (skill) return commit((next) => { skillIn(next).name = name.value.trim(); });
     const skillId = id();
@@ -464,18 +482,6 @@ function openTask(skillId, task) {
   ];
   if (task && Object.keys(task.results).length) {
     elements.push(node("p", "sub", "Kết quả và XP đã ghi vẫn nằm ở ngày cũ khi bạn đổi lịch."));
-  }
-  if (task) {
-    const description = "Xóa “" + task.name + "” và mọi lần xuất hiện trên lịch. "
-      + number.format(taskXp(task)) + " XP đã ghi cho nhiệm vụ này sẽ được trừ.";
-    elements.push(button("delete-link", "Xóa nhiệm vụ", () => confirmDelete("Xóa nhiệm vụ", description, () => {
-      const saved = commit((next) => {
-        const skill = next.skills.find((item) => item.id === skillId);
-        skill.tasks = skill.tasks.filter((item) => item.id !== task.id);
-      });
-      if (saved) notify("Đã xóa nhiệm vụ.");
-      return saved;
-    })));
   }
   openDialog(task ? "Sửa nhiệm vụ" : "Thêm nhiệm vụ", "Lưu nhiệm vụ", elements, () => {
     const schedule = { name: name.value.trim(), start: date.value, daily: frequency.value === "daily" };

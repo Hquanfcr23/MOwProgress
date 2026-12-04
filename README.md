@@ -4,7 +4,7 @@ Dashboard học tập tĩnh để lên lịch theo từng kỹ năng và ghi XP 
 
 Trong **Thời khóa biểu**, chọn **Tháng** để xem mọi ngày của tháng và XP theo ngày. Chuyển phạm vi giữa kỹ năng đang chọn và tất cả kỹ năng, hoặc bấm vào ngày để xem nhiệm vụ.
 
-Bấm biểu tượng bút chì cạnh tên kỹ năng để đổi tên. Bấm **Sửa** trên nhiệm vụ để cập nhật tên, ngày bắt đầu và lịch lặp. Kết quả và XP đã ghi vẫn nằm ở ngày cũ khi đổi lịch.
+Bấm **Sửa** cạnh tên kỹ năng để đổi tên, hoặc trên nhiệm vụ để cập nhật tên, ngày bắt đầu và lịch lặp. Kết quả và XP đã ghi vẫn nằm ở ngày cũ khi đổi lịch. Nút **Xóa** nằm cạnh **Sửa** và mở hộp xác nhận trước khi xóa dữ liệu cùng XP liên quan.
 
 ## Mở trên máy
 

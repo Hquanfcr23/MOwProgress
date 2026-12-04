@@ -57,21 +57,26 @@ main { width: min(100%, 1260px); margin-inline: auto; padding: 25px clamp(20px, 
 .hero::before { content: ""; position: absolute; z-index: -1; width: 350px; height: 350px; right: 12%; top: -145px; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 19px, #b3a2ff30 20px 21px); opacity: .65; }
 .hero small { color: #e4ddff; font-size: .875rem; font-weight: 650; }
 .hero-intro { flex: 1 1 190px; min-width: 0; }
-.skill-title { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+.skill-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 9px; }
 .skill-title h1 { min-width: 0; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.06; letter-spacing: -.045em; }
-.rename-skill {
-  display: grid;
-  place-items: center;
-  flex: 0 0 44px;
-  height: 44px;
-  padding: 0;
-  color: #e4ddff;
+.edit-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.action-button {
   border: 1px solid transparent;
-  border-radius: 11px;
-  background: transparent;
+  border-radius: 8px;
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: .875rem;
+  font-weight: 650;
 }
-.rename-skill:hover, .rename-skill:focus-visible { background: #ffffff24; color: white; }
-.rename-skill:focus-visible { outline-color: #e4ddff; }
+.edit-action { background: #eeeaff; border-color: #ded5ff; color: #4334af; }
+.edit-action:hover { background: #e4dbff; }
+.delete-action { background: #fff0f2; border-color: #f5d4db; color: #a62438; }
+.delete-action:hover { background: #fce1e7; }
+.hero .edit-action { background: #ffffff16; border-color: #ffffff55; color: #f2ecff; }
+.hero .edit-action:hover { background: #ffffff2e; }
+.hero .delete-action { background: #fba2b324; border-color: #ffc3d275; color: #ffe5ea; }
+.hero .delete-action:hover { background: #fba2b347; }
+.hero .action-button:focus-visible { outline-color: #e4ddff; }
 .xp-card {
   min-width: 165px;
   max-width: 100%;
@@ -113,7 +118,6 @@ h2 { font-size: 1.22rem; letter-spacing: -.02em; }
 .task-name { flex: 1; min-width: 0; font-weight: 650; }
 .task-name small { display: inline-block; margin-left: 7px; color: var(--muted); font-weight: 500; }
 .task-actions { display: flex; align-items: center; gap: 9px; }
-.edit-task { font-size: .875rem; min-height: 36px; }
 .task-status { font-size: .875rem; color: #525c76; }
 .done .task-status { color: #086850; font-weight: 650; }
 .check { border-radius: 50%; flex: 0 0 38px; height: 38px; background: #f3efff; color: #4937af; border: 1px solid #dad1ff; font-weight: 800; }
@@ -126,8 +130,6 @@ dialog[open] { animation: appear .2s ease-out; }
 dialog::backdrop { background: #18163580; }
 .dialog-head, .dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dialog-actions { margin-top: 22px; justify-content: flex-end; }
-.delete-link { justify-self: start; min-height: 36px; border: 0; border-radius: 8px; padding: 6px 9px; background: transparent; color: #a62438; font-weight: 650; }
-.delete-link:hover { background: #ffedf0; }
 .primary.danger { background: #a62438; }
 .primary.danger:hover { background: #861b2c; box-shadow: none; }
 #fields { display: grid; gap: 14px; margin-top: 15px; }
