@@ -237,11 +237,20 @@ function render() {
     return;
   }
   const hero = node("section", "hero");
-  const introduction = node("div");
-  introduction.append(node("small", "", "Tiến độ kỹ năng"), node("h1", "", skill.name));
-  introduction.append(button("rename-skill", "Đổi tên", () => openSkill(skill), "Đổi tên kỹ năng"));
+  const [tint, ink] = tones[skill.tone];
+  hero.style.setProperty("--hero-tint", tint);
+  hero.style.setProperty("--hero-ink", ink);
+  const introduction = node("div", "hero-intro");
+  const title = node("div", "skill-title");
+  const rename = button("rename-skill", undefined, () => openSkill(skill), "Đổi tên kỹ năng");
+  rename.title = "Đổi tên kỹ năng";
+  rename.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 6.5l4 4M5 19l4.3-.9L19.4 8a1.9 1.9 0 000-2.7l-.7-.7a1.9 1.9 0 00-2.7 0L6 14.7 5 19z"/></svg>';
+  title.append(node("h1", "", skill.name), rename);
+  introduction.append(node("small", "", "Tiến độ kỹ năng"), title);
   const xp = node("div", "xp-card");
-  xp.append(node("span", "", "Kinh nghiệm tích lũy"), node("strong", "", number.format(totalXp(skill)) + " XP"));
+  const points = node("strong", "xp-value", number.format(totalXp(skill)));
+  points.append(node("span", "xp-unit", " XP"));
+  xp.append(node("span", "xp-label", "Kinh nghiệm tích lũy"), points);
   hero.append(introduction, xp);
   const calendarSkills = calendarView === "month" && allSkills ? state.skills : [skill];
   content.append(hero, renderCalendar(calendarSkills), renderTasks(calendarSkills));
