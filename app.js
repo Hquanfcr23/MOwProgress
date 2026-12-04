@@ -237,9 +237,6 @@ function render() {
     return;
   }
   const hero = node("section", "hero");
-  const [tint, ink] = tones[skill.tone];
-  hero.style.setProperty("--hero-tint", tint);
-  hero.style.setProperty("--hero-ink", ink);
   const introduction = node("div", "hero-intro");
   const title = node("div", "skill-title");
   const rename = button("rename-skill", undefined, () => openSkill(skill), "Đổi tên kỹ năng");
