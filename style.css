@@ -51,6 +51,11 @@ h1 { margin-top: 9px; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.06; le
 h2 { font-size: 1.22rem; letter-spacing: -.02em; }
 .sub { color: var(--muted); margin-top: 4px; font-size: .88rem; }
 .week-controls { display: flex; gap: 6px; }
+.calendar-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.calendar-views { display: flex; gap: 2px; padding: 3px; background: #f2f0fa; border-radius: 11px; }
+.view-button { border: 1px solid transparent; border-radius: 8px; min-height: 34px; padding: 4px 10px; background: transparent; color: var(--muted); font-weight: 650; font-size: .875rem; }
+.view-button[aria-pressed="true"] { background: white; border-color: #e4ddff; color: #4334af; }
+.calendar-scope { width: auto; font-size: .875rem; min-height: 40px; }
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .day { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 86px; color: var(--muted); border: 1px solid var(--line); border-radius: 13px; background: #f8f9fd; padding: 6px 0; font-size: .875rem; }
 .day strong { font-size: 1.25rem; color: #222947; }
@@ -59,6 +64,11 @@ h2 { font-size: 1.22rem; letter-spacing: -.02em; }
 .day[aria-pressed="true"] strong { color: #4939aa; }
 .day[aria-current="date"] strong { text-decoration: underline; text-underline-offset: 4px; }
 .day-count { font-size: .76rem; min-height: 1em; font-weight: 700; }
+.weekday { text-align: center; color: var(--muted); font-size: .875rem; font-weight: 650; }
+.month-days .day { align-content: start; grid-template-rows: auto 1fr auto; min-height: 81px; }
+.month-days .day-xp { grid-row: 3; }
+.day-xp { max-width: 100%; padding: 2px 3px; overflow-wrap: anywhere; font-size: .77rem; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; }
+.day-xp.earned { background: #e3f6ed; border-radius: 6px; color: #086850; }
 .primary { background: var(--purple); color: white; border: 1px solid transparent; border-radius: 11px; min-height: 41px; padding: 8px 14px; font-weight: 650; }
 .primary:hover { background: #4231a8; box-shadow: 0 4px 10px #5141c434; }
 .tasks { display: grid; gap: 8px; }
@@ -102,6 +112,8 @@ label[hidden] { display: none; }
   main { padding-inline: 13px; }
   .days { gap: 4px; }
   .day { min-height: 72px; }
+  .month-days .day { min-height: 70px; }
+  .day-xp { font-size: .72rem; }
   .task { flex-wrap: wrap; gap: 7px; }
   .task-status { margin-left: auto; }
 }

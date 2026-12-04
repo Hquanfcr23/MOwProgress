@@ -5,6 +5,8 @@ const backupFormat = "mow-progress";
 const number = new Intl.NumberFormat("vi-VN");
 const longDate = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long" });
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric" });
+const monthDate = new Intl.DateTimeFormat("vi-VN", { month: "long", year: "numeric" });
+const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const tones = [["#eae5ff", "#4a36ad"], ["#dff5ed", "#086850"], ["#ffedda", "#874409"], ["#e2efff", "#245b95"]];
 const get = (id) => document.getElementById(id);
 const dialog = get("dialog");
@@ -12,6 +14,8 @@ const form = get("form");
 const fields = get("fields");
 const today = dateKey(new Date());
 let selectedDate = today;
+let calendarView = "week";
+let allSkills = false;
 let state = load();
 let selectedSkill = state.active;
 let submitDialog;
@@ -35,6 +39,16 @@ function offsetDate(key, days) {
 
 function weekStart(key) {
   return offsetDate(key, -((calendarDate(key).getDay() + 6) % 7));
+}
+
+function moveMonth(key, months) {
+  const date = calendarDate(key);
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + months);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, lastDay));
+  return dateKey(date);
 }
 
 function load() {
@@ -68,8 +82,8 @@ function skillIn(data) {
   return data.skills.find((skill) => skill.id === selectedSkill);
 }
 
-function taskIn(data, taskId) {
-  return skillIn(data).tasks.find((task) => task.id === taskId);
+function taskIn(data, skillId, taskId) {
+  return data.skills.find((skill) => skill.id === skillId).tasks.find((task) => task.id === taskId);
 }
 
 function tasksOn(skill, day) {
@@ -225,7 +239,8 @@ function render() {
   const xp = node("div", "xp-card");
   xp.append(node("span", "", "Kinh nghiệm tích lũy"), node("strong", "", number.format(totalXp(skill)) + " XP"));
   hero.append(introduction, xp);
-  content.append(hero, renderWeek(skill), renderTasks(skill));
+  const calendarSkills = calendarView === "month" && allSkills ? state.skills : [skill];
+  content.append(hero, renderCalendar(calendarSkills), renderTasks(calendarSkills));
 }
 
 function panel(title, subtitle) {
@@ -244,45 +259,107 @@ function selectDate(date, focusSelector) {
   document.querySelector(focusSelector)?.focus();
 }
 
-function renderWeek(skill) {
-  const start = weekStart(selectedDate);
-  const range = shortDate.format(calendarDate(start)) + " – " + shortDate.format(calendarDate(offsetDate(start, 6)));
+function daySummary(skills, day) {
+  let count = 0;
+  let completed = 0;
+  let xp = 0n;
+  for (const skill of skills) {
+    for (const task of tasksOn(skill, day)) {
+      count++;
+      if (Object.hasOwn(task.results, day)) {
+        completed++;
+        xp += BigInt(task.results[day]);
+      }
+    }
+  }
+  return { count, completed, xp };
+}
+
+function renderCalendar(skills) {
+  const monthly = calendarView === "month";
+  const start = monthly ? selectedDate.slice(0, 8) + "01" : weekStart(selectedDate);
+  const range = monthly ? monthDate.format(calendarDate(start))
+    : shortDate.format(calendarDate(start)) + " – " + shortDate.format(calendarDate(offsetDate(start, 6)));
   const { section, head } = panel("Thời khóa biểu", range);
+  const toolbar = node("div", "calendar-toolbar");
+  const views = node("div", "calendar-views");
+  for (const [view, label] of [["week", "Tuần"], ["month", "Tháng"]]) {
+    const toggle = button("view-button", label, () => {
+      calendarView = view;
+      render();
+      document.querySelector('.view-button[aria-pressed="true"]')?.focus();
+    });
+    toggle.setAttribute("aria-pressed", String(calendarView === view));
+    views.append(toggle);
+  }
+  toolbar.append(views);
+  if (monthly) {
+    const scope = node("select", "calendar-scope");
+    scope.setAttribute("aria-label", "Phạm vi lịch tháng");
+    scope.append(new Option("Kỹ năng đang chọn", "skill"), new Option("Tất cả kỹ năng", "all"));
+    scope.value = allSkills ? "all" : "skill";
+    scope.addEventListener("change", () => {
+      allSkills = scope.value === "all";
+      render();
+      document.querySelector(".calendar-scope")?.focus();
+    });
+    toolbar.append(scope);
+  }
   const controls = node("div", "week-controls");
-  const previous = button("icon-button previous", "‹", () => selectDate(offsetDate(selectedDate, -7), ".previous"), "Tuần trước");
-  const current = button("secondary current", "Hôm nay", () => selectDate(today, ".current"));
-  const next = button("icon-button next", "›", () => selectDate(offsetDate(selectedDate, 7), ".next"), "Tuần sau");
+  const period = monthly ? "Tháng" : "Tuần";
+  const adjacent = (direction) => monthly ? moveMonth(selectedDate, direction) : offsetDate(selectedDate, direction * 7);
+  const previous = button("icon-button previous", "‹", () => selectDate(adjacent(-1), ".previous"), period + " trước");
+  const current = button("secondary current", "Hôm nay", () => selectDate(dateKey(new Date()), ".current"));
+  const next = button("icon-button next", "›", () => selectDate(adjacent(1), ".next"), period + " sau");
   controls.append(previous, current, next);
-  head.append(controls);
-  const days = node("div", "days");
-  for (let index = 0; index < 7; index++) {
+  toolbar.append(controls);
+  head.append(toolbar);
+  const days = node("div", monthly ? "days month-days" : "days week-days");
+  if (monthly) {
+    for (const weekday of weekdays) days.append(node("span", "weekday", weekday));
+    const leadingDays = (calendarDate(start).getDay() + 6) % 7;
+    for (let index = 0; index < leadingDays; index++) {
+      const blank = node("span", "day-blank");
+      blank.setAttribute("aria-hidden", "true");
+      days.append(blank);
+    }
+  }
+  const month = start.slice(0, 7);
+  const currentDay = dateKey(new Date());
+  for (let index = 0; index < (monthly ? 31 : 7); index++) {
     const day = offsetDate(start, index);
-    const tasks = tasksOn(skill, day);
-    const completed = tasks.filter((task) => Object.hasOwn(task.results, day)).length;
-    const name = longDate.format(calendarDate(day)) + ", " + completed + "/" + tasks.length + " nhiệm vụ hoàn thành";
+    if (monthly && !day.startsWith(month + "-")) break;
+    const { completed, count, xp } = daySummary(skills, day);
+    const points = number.format(xp) + " XP";
+    const name = longDate.format(calendarDate(day)) + ", " + completed + "/" + count + " nhiệm vụ hoàn thành, " + points;
     const tile = button("day", undefined, () => selectDate(day, '.day[aria-pressed="true"]'), name);
     tile.setAttribute("aria-pressed", String(day === selectedDate));
-    if (day === today) tile.setAttribute("aria-current", "date");
-    tile.append(node("span", "", ["T2", "T3", "T4", "T5", "T6", "T7", "CN"][index]),
-      node("strong", "", calendarDate(day).getDate()), node("span", "day-count", tasks.length ? completed + "/" + tasks.length : ""));
+    if (day === currentDay) tile.setAttribute("aria-current", "date");
+    if (!monthly) tile.append(node("span", "", weekdays[index]));
+    tile.append(node("strong", "", calendarDate(day).getDate()));
+    if (!monthly || count) tile.append(node("span", "day-count", count ? completed + "/" + count : ""));
+    tile.append(node("span", xp > 0n ? "day-xp earned" : "day-xp", points));
     days.append(tile);
   }
   section.append(days);
   return section;
 }
 
-function renderTasks(skill) {
+function renderTasks(skills) {
   const day = selectedDate;
-  const { section, head } = panel("Nhiệm vụ", longDate.format(calendarDate(day)));
-  head.append(button("primary add-task", "+ Thêm nhiệm vụ", openTask));
+  const overall = calendarView === "month" && allSkills;
+  const { section, head } = panel(overall ? "Nhiệm vụ của tất cả kỹ năng" : "Nhiệm vụ", longDate.format(calendarDate(day)));
+  if (!overall) head.append(button("primary add-task", "+ Thêm nhiệm vụ", openTask));
   const list = node("div", "tasks");
-  for (const task of tasksOn(skill, day)) {
+  const tasks = skills.flatMap((skill) => tasksOn(skill, day).map((task) => ({ skill, task })));
+  for (const { skill, task } of tasks) {
     const done = Object.hasOwn(task.results, day);
     const row = node("div", done ? "task done" : "task");
-    const check = button("check", done ? "✓" : "○", () => openResult(task, day),
+    const check = button("check", done ? "✓" : "○", () => openResult(skill.id, task, day),
       (done ? "Sửa kết quả: " : "Hoàn thành: ") + task.name);
-    check.dataset.taskId = task.id;
+    check.dataset.taskId = skill.id + "/" + task.id;
     const name = node("div", "task-name", task.name);
+    if (overall) name.append(node("small", "", skill.name));
     if (task.daily) name.append(node("small", "", "Hằng ngày"));
     const status = done ? "Đã xong · +" + number.format(task.results[day]) + " XP" : "Chưa xong";
     row.append(check, name, node("span", "task-status", status));
@@ -351,7 +428,7 @@ function openTask() {
   });
 }
 
-function openResult(task, day) {
+function openResult(skillId, task, day) {
   const previous = task.results[day];
   const xp = input("number", "xp", previous ?? "");
   xp.min = "0";
@@ -371,7 +448,7 @@ function openResult(task, day) {
   }
   openDialog(previous === undefined ? "Hoàn thành nhiệm vụ" : "Sửa kết quả", "Lưu kết quả", elements, () => {
     const saved = commit((next) => {
-      const { results } = taskIn(next, task.id);
+      const { results } = taskIn(next, skillId, task.id);
       if (reopen.checked) delete results[day];
       else results[day] = xp.valueAsNumber;
     });

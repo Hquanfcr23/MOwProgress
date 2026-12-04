@@ -2,6 +2,8 @@
 
 Dashboard học tập tĩnh để lên lịch theo từng kỹ năng và ghi XP sau khi hoàn thành nhiệm vụ.
 
+Trong **Thời khóa biểu**, chọn **Tháng** để xem mọi ngày của tháng và XP theo ngày. Chuyển phạm vi giữa kỹ năng đang chọn và tất cả kỹ năng, hoặc bấm vào ngày để xem nhiệm vụ.
+
 ## Mở trên máy
 
 Mở `index.html` trong trình duyệt. Toàn bộ giao diện dùng HTML, CSS và JavaScript, không có bước cài đặt hoặc build.
