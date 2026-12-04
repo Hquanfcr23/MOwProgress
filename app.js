@@ -87,7 +87,11 @@ function taskIn(data, skillId, taskId) {
 }
 
 function tasksOn(skill, day) {
-  return skill.tasks.filter((task) => task.daily ? task.start <= day : task.start === day);
+  return skill.tasks.filter((task) => scheduledOn(task, day) || Object.hasOwn(task.results, day));
+}
+
+function scheduledOn(task, day) {
+  return task.daily ? task.start <= day : task.start === day;
 }
 
 function totalXp(skill) {
@@ -150,8 +154,7 @@ function validTask(task) {
   if (!record(task) || !validId(task.id) || !validName(task.name, 100)
     || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
   return Object.entries(task.results).every(([day, xp]) =>
-    validDate(day) && (task.daily ? day >= task.start : day === task.start)
-    && Number.isSafeInteger(xp) && xp >= 0);
+    validDate(day) && Number.isSafeInteger(xp) && xp >= 0);
 }
 
 function validSkill(skill) {
@@ -229,13 +232,14 @@ function render() {
   const skill = skillIn(state);
   if (!skill) {
     const empty = node("section", "empty", "Tạo kỹ năng để bắt đầu lên lịch học.");
-    empty.append(node("br"), button("primary", "Thêm kỹ năng", openSkill));
+    empty.append(node("br"), button("primary", "Thêm kỹ năng", () => openSkill()));
     content.append(empty);
     return;
   }
   const hero = node("section", "hero");
   const introduction = node("div");
   introduction.append(node("small", "", "Tiến độ kỹ năng"), node("h1", "", skill.name));
+  introduction.append(button("rename-skill", "Đổi tên", () => openSkill(skill), "Đổi tên kỹ năng"));
   const xp = node("div", "xp-card");
   xp.append(node("span", "", "Kinh nghiệm tích lũy"), node("strong", "", number.format(totalXp(skill)) + " XP"));
   hero.append(introduction, xp);
@@ -349,7 +353,7 @@ function renderTasks(skills) {
   const day = selectedDate;
   const overall = calendarView === "month" && allSkills;
   const { section, head } = panel(overall ? "Nhiệm vụ của tất cả kỹ năng" : "Nhiệm vụ", longDate.format(calendarDate(day)));
-  if (!overall) head.append(button("primary add-task", "+ Thêm nhiệm vụ", openTask));
+  if (!overall) head.append(button("primary add-task", "+ Thêm nhiệm vụ", () => openTask(selectedSkill)));
   const list = node("div", "tasks");
   const tasks = skills.flatMap((skill) => tasksOn(skill, day).map((task) => ({ skill, task })));
   for (const { skill, task } of tasks) {
@@ -360,9 +364,13 @@ function renderTasks(skills) {
     check.dataset.taskId = skill.id + "/" + task.id;
     const name = node("div", "task-name", task.name);
     if (overall) name.append(node("small", "", skill.name));
-    if (task.daily) name.append(node("small", "", "Hằng ngày"));
+    if (task.daily && scheduledOn(task, day)) name.append(node("small", "", "Hằng ngày"));
     const status = done ? "Đã xong · +" + number.format(task.results[day]) + " XP" : "Chưa xong";
-    row.append(check, name, node("span", "task-status", status));
+    const edit = button("secondary edit-task", "Sửa", () => openTask(skill.id, task), "Sửa nhiệm vụ: " + task.name);
+    edit.dataset.editTaskId = check.dataset.taskId;
+    const actions = node("div", "task-actions");
+    actions.append(node("span", "task-status", status), edit);
+    row.append(check, name, actions);
     list.append(row);
   }
   if (!list.children.length) list.append(node("p", "empty", "Chưa có nhiệm vụ cho ngày này."));
@@ -395,10 +403,11 @@ function openDialog(title, saveLabel, elements, submit) {
   fields.querySelector("input, select")?.focus();
 }
 
-function openSkill() {
-  const name = input("text", "name");
+function openSkill(skill) {
+  const name = input("text", "name", skill?.name);
   name.maxLength = 60;
-  openDialog("Thêm kỹ năng", "Tạo kỹ năng", [field("Tên kỹ năng", name)], () => {
+  openDialog(skill ? "Đổi tên kỹ năng" : "Thêm kỹ năng", skill ? "Lưu tên" : "Tạo kỹ năng", [field("Tên kỹ năng", name)], () => {
+    if (skill) return commit((next) => { skillIn(next).name = name.value.trim(); });
     const skillId = id();
     const saved = commit((next) => {
       next.skills.push({ id: skillId, name: name.value.trim(), tone: next.skills.length % tones.length, tasks: [] });
@@ -409,21 +418,30 @@ function openSkill() {
   });
 }
 
-function openTask() {
-  const name = input("text", "name");
+function openTask(skillId, task) {
+  const name = input("text", "name", task?.name);
   name.maxLength = 100;
-  const date = input("date", "date", selectedDate);
+  const date = input("date", "date", task?.start ?? selectedDate);
   date.min = "1000-01-01";
   date.max = "9999-12-31";
   const frequency = node("select");
   frequency.append(new Option("Một ngày", "once"), new Option("Hằng ngày", "daily"));
-  openDialog("Thêm nhiệm vụ", "Lưu nhiệm vụ", [
+  frequency.value = task?.daily ? "daily" : "once";
+  const elements = [
     field("Tên nhiệm vụ", name), field("Ngày bắt đầu", date), field("Lặp lại", frequency)
-  ], () => {
+  ];
+  if (task && Object.keys(task.results).length) {
+    elements.push(node("p", "sub", "Kết quả và XP đã ghi vẫn nằm ở ngày cũ khi bạn đổi lịch."));
+  }
+  openDialog(task ? "Sửa nhiệm vụ" : "Thêm nhiệm vụ", "Lưu nhiệm vụ", elements, () => {
+    const schedule = { name: name.value.trim(), start: date.value, daily: frequency.value === "daily" };
     const saved = commit((next) => {
-      skillIn(next).tasks.push({ id: id(), name: name.value.trim(), start: date.value, daily: frequency.value === "daily", results: {} });
+      if (task) Object.assign(taskIn(next, skillId, task.id), schedule);
+      else skillIn(next).tasks.push({ id: id(), ...schedule, results: {} });
     });
-    if (saved) selectedDate = date.value;
+    if (saved && (!task || (!scheduledOn(schedule, selectedDate) && !Object.hasOwn(task.results, selectedDate)))) {
+      selectedDate = schedule.start;
+    }
     return saved;
   });
 }
@@ -465,16 +483,19 @@ form.addEventListener("submit", (event) => {
     name.reportValidity();
     return;
   }
-  const focused = document.activeElement;
   if (submitDialog()) {
     dialog.close();
-    const taskId = document.activeElement?.dataset.taskId;
+    const opener = document.activeElement;
+    const { taskId, editTaskId } = opener.dataset;
     render();
-    if (taskId) document.querySelector('[data-task-id="' + CSS.escape(taskId) + '"]')?.focus();
-    else if (focused && !document.activeElement.closest("aside")) document.querySelector(".add-task")?.focus();
+    let target = opener.isConnected ? opener : document.querySelector(".add-task");
+    if (taskId) target = document.querySelector('[data-task-id="' + CSS.escape(taskId) + '"]');
+    if (editTaskId) target = document.querySelector('[data-edit-task-id="' + CSS.escape(editTaskId) + '"]');
+    if (opener.classList.contains("rename-skill")) target = document.querySelector(".rename-skill");
+    (target ?? document.querySelector('.day[aria-pressed="true"]'))?.focus();
   }
 });
-get("new-skill").addEventListener("click", openSkill);
+get("new-skill").addEventListener("click", () => openSkill());
 get("export-backup").addEventListener("click", exportBackup);
 get("import-backup").addEventListener("click", () => get("backup-file").click());
 get("backup-file").addEventListener("change", importBackup);
