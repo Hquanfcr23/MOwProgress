@@ -17,3 +17,5 @@ Mở `index.html` trong trình duyệt. Toàn bộ giao diện dùng HTML, CSS v
 ## Dữ liệu
 
 Kỹ năng, lịch và XP được lưu bằng localStorage. Dữ liệu gắn với trình duyệt và địa chỉ trang, nên bản mở trực tiếp trên máy và bản GitHub Pages lưu riêng. Xóa dữ liệu trang trong trình duyệt sẽ xóa tiến độ.
+
+Trong mục **Bản sao lưu**, bấm **Xuất JSON** để tải một bản sao kỹ năng, lịch, trạng thái nhiệm vụ và XP. Để khôi phục hoặc chuyển dữ liệu sang trình duyệt khác, bấm **Nhập JSON**, chọn tệp đã xuất rồi xác nhận **Thay thế dữ liệu**. Có thể xuất dữ liệu đang dùng ngay trong hộp thoại xác nhận.

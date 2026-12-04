@@ -14,7 +14,15 @@
       <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div>Mow Progress<small>Không gian học tập</small></div></div>
       <div class="sidebar-title"><h2>Kỹ năng</h2><button class="icon-button" id="new-skill" aria-label="Thêm kỹ năng">+</button></div>
       <nav id="skills" aria-label="Kỹ năng"></nav>
-      <footer><span aria-hidden="true">◉</span> Lưu trên thiết bị này</footer>
+      <footer>
+        <h2>Bản sao lưu</h2>
+        <div class="backup-actions">
+          <button class="secondary" id="export-backup">Xuất JSON</button>
+          <button class="secondary" id="import-backup">Nhập JSON</button>
+          <input type="file" id="backup-file" accept=".json,application/json" hidden>
+        </div>
+        <p><span aria-hidden="true">◉</span> Lưu trên thiết bị này</p>
+      </footer>
     </aside>
     <main>
       <header class="top"><span>Không gian cá nhân</span><span id="today-label"></span></header>

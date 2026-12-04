@@ -1,6 +1,7 @@
 "use strict";
 
 const storageKey = "mow-progress-v1";
+const backupFormat = "mow-progress";
 const number = new Intl.NumberFormat("vi-VN");
 const longDate = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long" });
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric" });
@@ -100,6 +101,93 @@ function notify(message) {
   clearTimeout(toastTimer);
   get("toast").textContent = message;
   toastTimer = setTimeout(() => { get("toast").textContent = ""; }, 4000);
+}
+
+function exportBackup() {
+  const snapshot = { format: backupFormat, version: 1, data: state };
+  const file = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(file);
+  const link = node("a");
+  link.href = url;
+  link.download = "mow-progress-" + dateKey(new Date()) + ".json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function validDate(key) {
+  return typeof key === "string" && /^\d{4}-\d{2}-\d{2}$/.test(key) && dateKey(calendarDate(key)) === key;
+}
+
+function record(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function validName(value, limit) {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= limit;
+}
+
+function validId(value) {
+  return typeof value === "string" && /^[a-z0-9-]{1,80}$/.test(value);
+}
+
+function validTask(task) {
+  if (!record(task) || !validId(task.id) || !validName(task.name, 100)
+    || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
+  return Object.entries(task.results).every(([day, xp]) =>
+    validDate(day) && (task.daily ? day >= task.start : day === task.start)
+    && Number.isSafeInteger(xp) && xp >= 0);
+}
+
+function validSkill(skill) {
+  return record(skill) && validId(skill.id) && validName(skill.name, 60)
+    && Number.isInteger(skill.tone) && skill.tone >= 0 && skill.tone < tones.length
+    && Array.isArray(skill.tasks) && skill.tasks.every(validTask)
+    && new Set(skill.tasks.map((task) => task.id)).size === skill.tasks.length;
+}
+
+function readBackup(text) {
+  const backup = JSON.parse(text);
+  if (backup?.format !== backupFormat || backup.version !== 1) throw new Error("Định dạng không hỗ trợ");
+  const { data } = backup;
+  if (!record(data) || !Array.isArray(data.skills) || !data.skills.every(validSkill)) {
+    throw new Error("Dữ liệu không hợp lệ");
+  }
+  const ids = new Set(data.skills.map((skill) => skill.id));
+  if (ids.size !== data.skills.length || !ids.has(data.active)) throw new Error("Kỹ năng không hợp lệ");
+  return data;
+}
+
+async function importBackup(event) {
+  const picker = event.currentTarget;
+  const [file] = picker.files;
+  picker.value = "";
+  if (!file) return;
+
+  let backup;
+  try {
+    backup = readBackup(await file.text());
+  } catch {
+    notify("Tệp không phải bản sao lưu Mow Progress hợp lệ.");
+    return;
+  }
+
+  const description = node("p", "", "Bản sao lưu có " + number.format(backup.skills.length)
+    + " kỹ năng. Nhập tệp sẽ thay thế toàn bộ dữ liệu hiện tại.");
+  const exportFirst = button("secondary", "Xuất dữ liệu hiện tại", exportBackup);
+  openDialog("Khôi phục bản sao lưu", "Thay thế dữ liệu", [description, exportFirst], () => {
+    const saved = commit((next) => {
+      next.skills = backup.skills;
+      next.active = backup.active;
+    });
+    if (saved) {
+      selectedSkill = state.active;
+      selectedDate = dateKey(new Date());
+      notify("Đã khôi phục bản sao lưu.");
+    }
+    return saved;
+  });
 }
 
 function render() {
@@ -310,6 +398,9 @@ form.addEventListener("submit", (event) => {
   }
 });
 get("new-skill").addEventListener("click", openSkill);
+get("export-backup").addEventListener("click", exportBackup);
+get("import-backup").addEventListener("click", () => get("backup-file").click());
+get("backup-file").addEventListener("change", importBackup);
 get("close-dialog").addEventListener("click", () => dialog.close());
 get("cancel-dialog").addEventListener("click", () => dialog.close());
 get("today-label").textContent = longDate.format(calendarDate(today));
