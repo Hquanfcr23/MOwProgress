@@ -1,0 +1,19 @@
+# Mow Progress
+
+Dashboard học tập tĩnh để lên lịch theo từng kỹ năng và ghi XP sau khi hoàn thành nhiệm vụ.
+
+## Mở trên máy
+
+Mở `index.html` trong trình duyệt. Toàn bộ giao diện dùng HTML, CSS và JavaScript, không có bước cài đặt hoặc build.
+
+## Đăng lên GitHub Pages
+
+1. Đưa `index.html`, `style.css`, `app.js` và `.nojekyll` vào thư mục gốc của repository GitHub, trên nhánh `main`.
+2. Mở **Settings → Pages → Build and deployment**. Chọn **Deploy from a branch**, nhánh **main**, thư mục **/(root)** rồi bấm **Save**.
+3. Khi GitHub triển khai xong, mở địa chỉ hiển thị trong **Settings → Pages**.
+
+[Tài liệu cấu hình GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+## Dữ liệu
+
+Kỹ năng, lịch và XP được lưu bằng localStorage. Dữ liệu gắn với trình duyệt và địa chỉ trang, nên bản mở trực tiếp trên máy và bản GitHub Pages lưu riêng. Xóa dữ liệu trang trong trình duyệt sẽ xóa tiến độ.
