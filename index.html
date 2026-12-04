@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Lên lịch học, hoàn thành nhiệm vụ và tích lũy XP cho từng kỹ năng.">
+  <title>Mow Progress · Không gian học tập</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="workspace">
+    <aside>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div>Mow Progress<small>Không gian học tập</small></div></div>
+      <div class="sidebar-title"><h2>Kỹ năng</h2><button class="icon-button" id="new-skill" aria-label="Thêm kỹ năng">+</button></div>
+      <nav id="skills" aria-label="Kỹ năng"></nav>
+      <footer><span aria-hidden="true">◉</span> Lưu trên thiết bị này</footer>
+    </aside>
+    <main>
+      <header class="top"><span>Không gian cá nhân</span><span id="today-label"></span></header>
+      <div id="content"></div>
+    </main>
+  </div>
+  <dialog id="dialog">
+    <form id="form">
+      <div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" class="icon-button" id="close-dialog" aria-label="Đóng">×</button></div>
+      <div id="fields"></div>
+      <div class="dialog-actions"><button class="secondary" type="button" id="cancel-dialog">Hủy</button><button class="primary" id="save-button"></button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
