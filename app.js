@@ -4,6 +4,11 @@ const storageKey = "mow-progress-v1";
 const backupFormat = "mow-progress";
 const number = new Intl.NumberFormat("vi-VN");
 const xpPattern = "[0-9]+([.,][0-9]{1,2})?";
+const xpInputPattern = new RegExp("^" + xpPattern + "$");
+const ranks = ["Cửu phẩm", "Bát phẩm", "Thất phẩm", "Lục phẩm", "Ngũ phẩm",
+  "Tứ phẩm", "Tam phẩm", "Nhị phẩm", "Nhất phẩm"].map((name, index) => ({
+  name, threshold: 2000n * (2n ** BigInt(index + 1) - 1n)
+}));
 const longDate = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long" });
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric" });
 const monthDate = new Intl.DateTimeFormat("vi-VN", { month: "long", year: "numeric" });
@@ -96,7 +101,13 @@ function scheduledOn(task, day) {
 }
 
 function totalXp(skill) {
-  return skill.tasks.reduce((sum, task) => sum + taskXp(task), 0n);
+  return skill.tasks.reduce((sum, task) => sum + taskXp(task), xpHundredths(skill.initialXp ?? 0));
+}
+
+function rankProgress(total) {
+  const nextIndex = ranks.findIndex((rank) => total < rank.threshold);
+  if (nextIndex === -1) return { name: ranks.at(-1).name, next: null };
+  return { name: ranks[nextIndex - 1]?.name ?? "Chưa nhập phẩm", next: ranks[nextIndex] };
 }
 
 function taskXp(task) {
@@ -178,6 +189,7 @@ function validTask(task) {
 
 function validSkill(skill) {
   return record(skill) && validId(skill.id) && validName(skill.name, 60)
+    && (!Object.hasOwn(skill, "initialXp") || validXp(skill.initialXp))
     && Number.isInteger(skill.tone) && skill.tone >= 0 && skill.tone < tones.length
     && Array.isArray(skill.tasks) && skill.tasks.every(validTask)
     && new Set(skill.tasks.map((task) => task.id)).size === skill.tasks.length;
@@ -261,15 +273,21 @@ function render() {
   const title = node("div", "skill-title");
   const actions = node("div", "edit-actions");
   actions.append(
-    button("action-button edit-action rename-skill", "Sửa", () => openSkill(skill), "Sửa tên kỹ năng"),
+    button("action-button edit-action rename-skill", "Sửa", () => openSkill(skill), "Sửa kỹ năng"),
     button("action-button delete-action", "Xóa", () => deleteSkill(skill), "Xóa kỹ năng")
   );
   title.append(node("h1", "", skill.name), actions);
   introduction.append(node("small", "", "Tiến độ kỹ năng"), title);
   const xp = node("div", "xp-card");
-  const points = node("strong", "xp-value", formatXp(totalXp(skill)));
+  const total = totalXp(skill);
+  const { name: rankName, next } = rankProgress(total);
+  const points = node("strong", "xp-value", formatXp(total));
   points.append(node("span", "xp-unit", " XP"));
   xp.append(node("span", "xp-label", "Kinh nghiệm tích lũy"), points);
+  const rank = node("div", "xp-rank");
+  rank.append(node("strong", "", rankName));
+  if (next) rank.append(node("span", "", "Còn " + formatXp(next.threshold - total) + " XP tới " + next.name));
+  xp.append(rank);
   hero.append(introduction, xp);
   const calendarSkills = calendarView === "month" && allSkills ? state.skills : [skill];
   content.append(hero, renderCalendar(calendarSkills), renderTasks(calendarSkills));
@@ -472,12 +490,19 @@ function deleteTask(skillId, task) {
 function openSkill(skill) {
   const name = input("text", "name", skill?.name);
   name.maxLength = 60;
-  const elements = [field("Tên kỹ năng", name)];
-  openDialog(skill ? "Đổi tên kỹ năng" : "Thêm kỹ năng", skill ? "Lưu tên" : "Tạo kỹ năng", elements, () => {
-    if (skill) return commit((next) => { skillIn(next).name = name.value.trim(); });
+  const initialXp = xpInput(skill?.initialXp ?? 0);
+  initialXp.setAttribute("aria-describedby", "initial-xp-help");
+  const help = node("p", "sub", "XP ban đầu được cộng riêng với XP đã nhận từ nhiệm vụ.");
+  help.id = "initial-xp-help";
+  const elements = [field("Tên kỹ năng", name), field("XP ban đầu", initialXp), help];
+  openDialog(skill ? "Sửa kỹ năng" : "Thêm kỹ năng", skill ? "Lưu kỹ năng" : "Tạo kỹ năng", elements, () => {
+    const value = readXpInput(initialXp);
+    if (value === null) return false;
+    const details = { name: name.value.trim(), initialXp: value };
+    if (skill) return commit((next) => { Object.assign(skillIn(next), details); });
     const skillId = id();
     const saved = commit((next) => {
-      next.skills.push({ id: skillId, name: name.value.trim(), tone: next.skills.length % tones.length, tasks: [] });
+      next.skills.push({ id: skillId, ...details, tone: next.skills.length % tones.length, tasks: [] });
       next.active = skillId;
     });
     if (saved) selectedSkill = skillId;
@@ -513,14 +538,27 @@ function openTask(skillId, task) {
   });
 }
 
-function openResult(skillId, task, day) {
-  const previous = task.results[day];
+function xpInput(previous) {
   const xp = input("text", "xp", previous === undefined ? "" : String(previous).replace(".", ","));
   xp.inputMode = "decimal";
   xp.pattern = xpPattern;
   xp.placeholder = "Ví dụ 1,25";
   xp.title = "Nhập số không âm với tối đa hai chữ số thập phân.";
   xp.addEventListener("input", () => xp.setCustomValidity(""));
+  return xp;
+}
+
+function readXpInput(input) {
+  const value = Number(input.value.replace(",", "."));
+  if (xpInputPattern.test(input.value) && validXp(value) && xpHundredths(value) === xpHundredths(input.value)) return value;
+  input.setCustomValidity("Nhập số XP không âm, tối đa hai chữ số thập phân và trong giới hạn có thể lưu.");
+  input.reportValidity();
+  return null;
+}
+
+function openResult(skillId, task, day) {
+  const previous = task.results[day];
+  const xp = xpInput(previous);
   const elements = [field("Điểm kinh nghiệm (XP)", xp)];
   const reopen = input("checkbox", "reopen");
   reopen.required = false;
@@ -534,12 +572,8 @@ function openResult(skillId, task, day) {
     });
   }
   openDialog(previous === undefined ? "Hoàn thành nhiệm vụ" : "Sửa kết quả", "Lưu kết quả", elements, () => {
-    const value = Number(xp.value.replace(",", "."));
-    if (!reopen.checked && (!validXp(value) || xpHundredths(value) !== xpHundredths(xp.value))) {
-      xp.setCustomValidity("Điểm XP vượt quá độ chính xác có thể lưu.");
-      xp.reportValidity();
-      return false;
-    }
+    const value = reopen.checked ? null : readXpInput(xp);
+    if (!reopen.checked && value === null) return false;
     const saved = commit((next) => {
       const { results } = taskIn(next, skillId, task.id);
       if (reopen.checked) delete results[day];

@@ -87,6 +87,8 @@ main { width: min(100%, 1260px); margin-inline: auto; padding: 25px clamp(20px, 
 }
 .xp-label { color: #e4ddff; font-size: .88rem; }
 .xp-value { display: block; margin-top: 3px; font-size: 2rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.xp-rank { display: grid; gap: 3px; margin-top: 9px; padding-top: 9px; border-top: 1px solid #ffffff38; font-size: .875rem; overflow-wrap: anywhere; }
+.xp-rank span { color: #e4ddff; }
 .panel { margin-top: 23px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: clamp(14px, 2.5vw, 24px); }
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 h2 { font-size: 1.22rem; letter-spacing: -.02em; }
