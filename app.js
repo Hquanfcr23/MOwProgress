@@ -108,8 +108,11 @@ function totalXp(skill) {
 
 function rankProgress(total) {
   const nextIndex = ranks.findIndex((rank) => total < rank.threshold);
-  if (nextIndex === -1) return { name: ranks.at(-1).name, next: null };
-  return { name: ranks[nextIndex - 1]?.name ?? "Chưa nhập phẩm", next: ranks[nextIndex] };
+  const next = nextIndex < 0 ? null : ranks[nextIndex];
+  const current = nextIndex < 0 ? ranks.at(-1) : ranks[nextIndex - 1];
+  const start = current?.threshold ?? 0n;
+  return { name: current?.name ?? "Chưa nhập phẩm", next, earned: total - start,
+    target: next ? next.threshold - start : null };
 }
 
 function taskXp(task) {
@@ -291,15 +294,18 @@ function render() {
   title.append(node("h1", "", skill.name), actions);
   introduction.append(node("small", "", "Tiến độ kỹ năng"), title);
   const xp = node("div", "xp-card");
-  const total = totalXp(skill);
-  const { name: rankName, next } = rankProgress(total);
-  const points = node("strong", "xp-value", formatXp(total));
-  points.append(node("span", "xp-unit", " XP"));
-  xp.append(node("span", "xp-label", "Kinh nghiệm tích lũy"), points);
-  const rank = node("div", "xp-rank");
-  rank.append(node("strong", "", rankName));
-  if (next) rank.append(node("span", "", "Còn " + formatXp(next.threshold - total) + " XP tới " + next.name));
-  xp.append(rank);
+  const { name: rankName, next, earned, target } = rankProgress(totalXp(skill));
+  const xpLine = node("div", "xp-line");
+  const points = formatXp(earned) + (next ? " / " + formatXp(target) : "") + " XP";
+  xpLine.append(node("strong", "xp-rank", rankName), node("span", "xp-value", points));
+  const bar = node("progress", "xp-progress");
+  bar.max = next ? Number(target) : 1;
+  bar.value = next ? Number(earned) : 1;
+  bar.setAttribute("aria-label", "Tiến độ kinh nghiệm trong phẩm hiện tại");
+  bar.setAttribute("aria-valuetext", next ? points : "Đã đạt phẩm cao nhất");
+  const status = next ? "Còn " + formatXp(target - earned) + " XP để đột phá lên " + next.name
+    : "Đã đạt phẩm cao nhất";
+  xp.append(xpLine, bar, node("p", "xp-status", status));
   hero.append(introduction, xp);
   const calendarSkills = calendarView === "month" && allSkills ? state.skills : [skill];
   content.append(hero, renderCalendar(calendarSkills), renderTasks(calendarSkills));
