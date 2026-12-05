@@ -5,9 +5,19 @@ const backupFormat = "mow-progress";
 const number = new Intl.NumberFormat("vi-VN");
 const xpPattern = "[0-9]+([.,][0-9]{1,2})?";
 const xpInputPattern = new RegExp("^" + xpPattern + "$");
-const ranks = ["Cửu phẩm", "Bát phẩm", "Thất phẩm", "Lục phẩm", "Ngũ phẩm",
-  "Tứ phẩm", "Tam phẩm", "Nhị phẩm", "Nhất phẩm"].map((name, index) => ({
-  name, threshold: 2000n * (2n ** BigInt(index + 1) - 1n)
+const ranks = [
+  ["Cửu phẩm", "#b7f794", "#ecffd9", "✦", 8, 116, 0.6, 0],
+  ["Bát phẩm", "#7df1d6", "#d8fff5", "◆", 10, 139, 0.85, 18],
+  ["Thất phẩm", "#86d5ff", "#e4f6ff", "✧", 12, 158, 1.05, 45],
+  ["Lục phẩm", "#9caeff", "#ecefff", "✦", 14, 174, 0.72, 12],
+  ["Ngũ phẩm", "#cf9dff", "#f8e5ff", "✺", 16, 190, 0.95, 27],
+  ["Tứ phẩm", "#ff98d4", "#ffe5f6", "✶", 18, 208, 0.78, 52],
+  ["Tam phẩm", "#ffb579", "#fff0d5", "✷", 20, 222, 1.06, 9],
+  ["Nhị phẩm", "#ffdc7b", "#fff8cf", "✹", 24, 238, 0.88, 34],
+  ["Nhất phẩm", "#ffd672", "#fff7ff", "✵", 30, 254, 1.03, 61]
+].map(([name, color, highlight, symbol, count, distance, spread, angle], index) => ({
+  name, color, highlight, symbol, count, distance, spread, angle,
+  threshold: 2000n * (2n ** BigInt(index + 1) - 1n)
 }));
 const longDate = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long" });
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric" });
@@ -28,6 +38,7 @@ let pageView = "dashboard";
 let historySkill = "";
 let submitDialog;
 let toastTimer;
+let breakthroughTimer;
 
 function dateKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -82,6 +93,17 @@ function commit(change) {
   return true;
 }
 
+function commitXp(skillId, change) {
+  const before = state.skills.find((skill) => skill.id === skillId);
+  if (!commit(change)) return false;
+  const after = state.skills.find((skill) => skill.id === skillId);
+  const { current } = rankProgress(totalXp(after));
+  if (current && (!before || totalXp(before) < current.threshold)) {
+    showBreakthrough(after.name, current);
+  }
+  return true;
+}
+
 function id() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16)).join("-");
 }
@@ -109,9 +131,9 @@ function totalXp(skill) {
 function rankProgress(total) {
   const nextIndex = ranks.findIndex((rank) => total < rank.threshold);
   const next = nextIndex < 0 ? null : ranks[nextIndex];
-  const current = nextIndex < 0 ? ranks.at(-1) : ranks[nextIndex - 1];
+  const current = (nextIndex < 0 ? ranks.at(-1) : ranks[nextIndex - 1]) ?? null;
   const start = current?.threshold ?? 0n;
-  return { name: current?.name ?? "Chưa nhập phẩm", next, earned: total - start,
+  return { name: current?.name ?? "Chưa nhập phẩm", current, next, earned: total - start,
     target: next ? next.threshold - start : null };
 }
 
@@ -154,6 +176,31 @@ function notify(message) {
   clearTimeout(toastTimer);
   get("toast").textContent = message;
   toastTimer = setTimeout(() => { get("toast").textContent = ""; }, 4000);
+}
+
+function showBreakthrough(skillName, rank) {
+  const region = get("breakthrough");
+  clearTimeout(breakthroughTimer);
+  const card = node("div", "breakthrough-card");
+  card.style.setProperty("--rank-color", rank.color);
+  card.style.setProperty("--rank-highlight", rank.highlight);
+  card.append(node("span", "breakthrough-label", "Đột phá"), node("strong", "breakthrough-name", rank.name),
+    node("span", "breakthrough-skill", skillName));
+  const sparks = node("div", "breakthrough-sparks");
+  sparks.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < rank.count; i++) {
+    const angle = (rank.angle + i * 360 / rank.count) * Math.PI / 180;
+    const radius = rank.distance * (i % 2 === 0 ? 1 : 0.67);
+    const spark = node("span", "breakthrough-spark", rank.symbol);
+    spark.style.setProperty("--spark-x", Math.round(Math.cos(angle) * radius) + "px");
+    spark.style.setProperty("--spark-y", Math.round(Math.sin(angle) * radius * rank.spread) + "px");
+    spark.style.setProperty("--spark-turn", (rank.angle + (i % 2 ? 150 : -150)) + "deg");
+    spark.style.setProperty("--spark-delay", (i % 6) * 34 + "ms");
+    sparks.append(spark);
+  }
+  card.prepend(sparks);
+  region.replaceChildren(card);
+  breakthroughTimer = setTimeout(() => region.replaceChildren(), 3800);
 }
 
 function exportBackup() {
@@ -294,7 +341,11 @@ function render() {
   title.append(node("h1", "", skill.name), actions);
   introduction.append(node("small", "", "Tiến độ kỹ năng"), title);
   const xp = node("div", "xp-card");
-  const { name: rankName, next, earned, target } = rankProgress(totalXp(skill));
+  const { name: rankName, current, next, earned, target } = rankProgress(totalXp(skill));
+  if (current) {
+    xp.style.setProperty("--rank-color", current.color);
+    xp.style.setProperty("--rank-highlight", current.highlight);
+  }
   const xpLine = node("div", "xp-line");
   const points = formatXp(earned) + (next ? " / " + formatXp(target) : "") + " XP";
   xpLine.append(node("strong", "xp-rank", rankName), node("span", "xp-value", points));
@@ -568,9 +619,9 @@ function openSkill(skill) {
     const value = readXpInput(initialXp);
     if (value === null) return false;
     const details = { name: name.value.trim(), initialXp: value };
-    if (skill) return commit((next) => { Object.assign(skillIn(next), details); });
+    if (skill) return commitXp(skill.id, (next) => { Object.assign(skillIn(next), details); });
     const skillId = id();
-    const saved = commit((next) => {
+    const saved = commitXp(skillId, (next) => {
       next.skills.push({ id: skillId, ...details, tone: next.skills.length % tones.length, tasks: [] });
       next.active = skillId;
     });
@@ -644,7 +695,7 @@ function openResult(skillId, task, day) {
   openDialog(previous === undefined ? "Hoàn thành nhiệm vụ" : "Sửa kết quả", "Lưu kết quả", elements, () => {
     const value = reopen.checked ? null : readXpInput(xp);
     if (!reopen.checked && value === null) return false;
-    const saved = commit((next) => {
+    const saved = commitXp(skillId, (next) => {
       const edited = taskIn(next, skillId, task.id);
       if (reopen.checked) {
         delete edited.results[day];
