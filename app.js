@@ -2,6 +2,8 @@
 
 const storageKey = "mow-progress-v1";
 const backupFormat = "mow-progress";
+const backupVersion = 1;
+const appVersion = document.currentScript?.src ? new URL(document.currentScript.src).searchParams.get("v") ?? "local" : "local";
 const number = new Intl.NumberFormat("vi-VN");
 const xpPattern = "[0-9]+([.,][0-9]{1,2})?";
 const xpInputPattern = new RegExp("^" + xpPattern + "$");
@@ -22,6 +24,7 @@ const ranks = [
 const longDate = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long" });
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric" });
 const monthDate = new Intl.DateTimeFormat("vi-VN", { month: "long", year: "numeric" });
+const backupDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const tones = [["#eae5ff", "#4a36ad"], ["#dff5ed", "#086850"], ["#ffedda", "#874409"], ["#e2efff", "#245b95"]];
 const get = (id) => document.getElementById(id);
@@ -177,12 +180,13 @@ function notify(message) {
 }
 
 function exportBackup() {
-  const snapshot = { format: backupFormat, version: 1, data: state };
+  const exported = new Date();
+  const snapshot = { format: backupFormat, version: backupVersion, appVersion, exportedAt: exported.toISOString(), data: state };
   const file = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(file);
   const link = node("a");
   link.href = url;
-  link.download = "mow-progress-" + dateKey(new Date()) + ".json";
+  link.download = "mow-progress-" + dateKey(exported) + "-" + appVersion + ".json";
   document.body.append(link);
   link.click();
   link.remove();
@@ -205,6 +209,10 @@ function validId(value) {
   return typeof value === "string" && /^[a-z0-9-]{1,80}$/.test(value);
 }
 
+function validTimestamp(value) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+}
+
 function validTask(task) {
   if (!record(task) || !validId(task.id) || !validName(task.name, 100)
     || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
@@ -213,8 +221,7 @@ function validTask(task) {
       && task.exhaustedOn.every((day) => validDate(day) && Object.hasOwn(task.results, day))))
     && (!Object.hasOwn(task, "completedAt") || (record(task.completedAt)
       && Object.entries(task.completedAt).every(([day, timestamp]) =>
-        Object.hasOwn(task.results, day) && typeof timestamp === "string"
-        && Number.isFinite(Date.parse(timestamp)) && new Date(timestamp).toISOString() === timestamp)));
+        Object.hasOwn(task.results, day) && validTimestamp(timestamp))));
 }
 
 function validSkill(skill) {
@@ -227,7 +234,11 @@ function validSkill(skill) {
 
 function readBackup(text) {
   const backup = JSON.parse(text);
-  if (backup?.format !== backupFormat || backup.version !== 1) throw new Error("Định dạng không hỗ trợ");
+  if (backup?.format !== backupFormat || backup.version !== backupVersion) throw new Error("Định dạng không hỗ trợ");
+  if ((Object.hasOwn(backup, "appVersion") && !validName(backup.appVersion, 80))
+    || (Object.hasOwn(backup, "exportedAt") && !validTimestamp(backup.exportedAt))) {
+    throw new Error("Thông tin bản sao lưu không hợp lệ");
+  }
   const { data } = backup;
   if (!record(data) || !Array.isArray(data.skills) || !data.skills.every(validSkill)
     || (Object.hasOwn(data, "streakStart") && !validDate(data.streakStart))) {
@@ -236,7 +247,7 @@ function readBackup(text) {
   const ids = new Set(data.skills.map((skill) => skill.id));
   const hasValidActive = ids.size ? ids.has(data.active) : data.active === null;
   if (ids.size !== data.skills.length || !hasValidActive) throw new Error("Kỹ năng không hợp lệ");
-  return data;
+  return backup;
 }
 
 async function importBackup(event) {
@@ -253,14 +264,18 @@ async function importBackup(event) {
     return;
   }
 
-  const description = node("p", "", "Bản sao lưu có " + number.format(backup.skills.length)
+  const { data } = backup;
+  const description = node("p", "", "Bản sao lưu có " + number.format(data.skills.length)
     + " kỹ năng. Nhập tệp sẽ thay thế toàn bộ dữ liệu hiện tại.");
+  const source = node("p", "sub", backup.appVersion ? "Phiên bản ứng dụng: " + backup.appVersion
+    : "Tệp cũ chưa ghi phiên bản ứng dụng");
+  if (backup.exportedAt) source.append(node("br"), node("span", "", "Xuất lúc " + backupDate.format(new Date(backup.exportedAt))));
   const exportFirst = button("secondary", "Xuất dữ liệu hiện tại", exportBackup);
-  openDialog("Khôi phục bản sao lưu", "Thay thế dữ liệu", [description, exportFirst], () => {
+  openDialog("Khôi phục bản sao lưu", "Thay thế dữ liệu", [source, description, exportFirst], () => {
     const saved = commit((next) => {
-      next.skills = backup.skills;
-      next.active = backup.active;
-      next.streakStart = backup.streakStart ?? dateKey(new Date());
+      next.skills = data.skills;
+      next.active = data.active;
+      next.streakStart = data.streakStart ?? dateKey(new Date());
     });
     if (saved) {
       selectedSkill = state.active;
@@ -819,6 +834,7 @@ get("show-history").addEventListener("click", () => { pageView = "history"; rend
 get("export-backup").addEventListener("click", exportBackup);
 get("import-backup").addEventListener("click", () => get("backup-file").click());
 get("backup-file").addEventListener("change", importBackup);
+get("backup-version").textContent = "Phiên bản " + appVersion;
 get("close-dialog").addEventListener("click", () => dialog.close());
 get("cancel-dialog").addEventListener("click", () => dialog.close());
 get("today-label").textContent = longDate.format(calendarDate(today));
