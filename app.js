@@ -24,6 +24,8 @@ let calendarView = "week";
 let allSkills = false;
 let state = load();
 let selectedSkill = state.active;
+let pageView = "dashboard";
+let historySkill = "";
 let submitDialog;
 let toastTimer;
 
@@ -183,8 +185,11 @@ function validId(value) {
 function validTask(task) {
   if (!record(task) || !validId(task.id) || !validName(task.name, 100)
     || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
-  return Object.entries(task.results).every(([day, xp]) =>
-    validDate(day) && validXp(xp));
+  return Object.entries(task.results).every(([day, xp]) => validDate(day) && validXp(xp))
+    && (!Object.hasOwn(task, "completedAt") || (record(task.completedAt)
+      && Object.entries(task.completedAt).every(([day, timestamp]) =>
+        Object.hasOwn(task.results, day) && typeof timestamp === "string"
+        && Number.isFinite(Date.parse(timestamp)) && new Date(timestamp).toISOString() === timestamp)));
 }
 
 function validSkill(skill) {
@@ -244,10 +249,13 @@ function render() {
   const content = get("content");
   skills.replaceChildren();
   content.replaceChildren();
+  get("show-dashboard").setAttribute("aria-pressed", String(pageView === "dashboard"));
+  get("show-history").setAttribute("aria-pressed", String(pageView === "history"));
   for (const skill of state.skills) {
     const item = button("skill", undefined, () => {
       if (commit((next) => { next.active = skill.id; })) {
         selectedSkill = skill.id;
+        pageView = "dashboard";
         render();
         skills.querySelector('[aria-current="true"]')?.focus();
       }
@@ -255,11 +263,15 @@ function render() {
     const [tint, ink] = tones[skill.tone];
     item.style.setProperty("--tint", tint);
     item.style.setProperty("--ink", ink);
-    item.setAttribute("aria-current", String(skill.id === selectedSkill));
+    item.setAttribute("aria-current", String(pageView === "dashboard" && skill.id === selectedSkill));
     const letter = node("span", "skill-letter", Array.from(skill.name)[0].toLocaleUpperCase("vi"));
     letter.setAttribute("aria-hidden", "true");
     item.append(letter, node("span", "", skill.name));
     skills.append(item);
+  }
+  if (pageView === "history") {
+    content.append(renderHistory());
+    return;
   }
   const skill = skillIn(state);
   if (!skill) {
@@ -301,6 +313,57 @@ function panel(title, subtitle) {
   head.append(heading);
   section.append(head);
   return { section, head };
+}
+
+function completionHistory(skills, skillId) {
+  const entries = [];
+  for (const skill of skills) {
+    if (skillId && skill.id !== skillId) continue;
+    for (const task of skill.tasks) {
+      for (const [scheduledDay, xp] of Object.entries(task.results)) {
+        const timestamp = task.completedAt?.[scheduledDay];
+        const day = timestamp ? dateKey(new Date(timestamp)) : scheduledDay;
+        entries.push({ skill, task, day, timestamp, xp });
+      }
+    }
+  }
+  return entries.sort((a, b) => b.day.localeCompare(a.day)
+    || (b.timestamp ?? "").localeCompare(a.timestamp ?? ""));
+}
+
+function renderHistory() {
+  if (!state.skills.some((skill) => skill.id === historySkill)) historySkill = "";
+  const entries = completionHistory(state.skills, historySkill);
+  const { section, head } = panel("Lịch sử hoàn thành", number.format(entries.length) + " lượt hoàn thành");
+  const filter = node("select", "calendar-scope history-filter");
+  filter.append(new Option("Tất cả kỹ năng", ""));
+  for (const skill of state.skills) filter.append(new Option(skill.name, skill.id));
+  filter.value = historySkill;
+  filter.addEventListener("change", () => {
+    historySkill = filter.value;
+    render();
+    document.querySelector(".history-filter")?.focus();
+  });
+  head.append(field("Lọc theo kỹ năng", filter));
+  if (!entries.length) {
+    section.append(node("p", "empty", "Chưa có nhiệm vụ hoàn thành."));
+    return section;
+  }
+  const list = node("ul", "history-list");
+  for (const { skill, task, day, xp } of entries) {
+    const item = node("li", "history-entry");
+    const date = node("time", "history-date", shortDate.format(calendarDate(day)));
+    date.dateTime = day;
+    const skillLabel = node("span", "history-skill", skill.name);
+    const [tint, ink] = tones[skill.tone];
+    skillLabel.style.setProperty("--tint", tint);
+    skillLabel.style.setProperty("--ink", ink);
+    item.append(node("strong", "history-name", task.name), skillLabel, date,
+      node("strong", "history-xp", "+" + formatXp(xpHundredths(xp)) + " XP"));
+    list.append(item);
+  }
+  section.append(list);
+  return section;
 }
 
 function selectDate(date, focusSelector) {
@@ -506,6 +569,7 @@ function openSkill(skill) {
       next.active = skillId;
     });
     if (saved) selectedSkill = skillId;
+    if (saved) pageView = "dashboard";
     return saved;
   });
 }
@@ -575,9 +639,17 @@ function openResult(skillId, task, day) {
     const value = reopen.checked ? null : readXpInput(xp);
     if (!reopen.checked && value === null) return false;
     const saved = commit((next) => {
-      const { results } = taskIn(next, skillId, task.id);
-      if (reopen.checked) delete results[day];
-      else results[day] = value;
+      const edited = taskIn(next, skillId, task.id);
+      if (reopen.checked) {
+        delete edited.results[day];
+        if (edited.completedAt) delete edited.completedAt[day];
+      } else {
+        if (!Object.hasOwn(edited.results, day)) {
+          edited.completedAt ??= {};
+          edited.completedAt[day] = new Date().toISOString();
+        }
+        edited.results[day] = value;
+      }
     });
     if (saved) notify(reopen.checked ? "Đã mở lại nhiệm vụ" : "Đã lưu " + formatXp(xpHundredths(value)) + " XP");
     return saved;
@@ -605,6 +677,8 @@ form.addEventListener("submit", (event) => {
   }
 });
 get("new-skill").addEventListener("click", () => openSkill());
+get("show-dashboard").addEventListener("click", () => { pageView = "dashboard"; render(); });
+get("show-history").addEventListener("click", () => { pageView = "history"; render(); });
 get("export-backup").addEventListener("click", exportBackup);
 get("import-backup").addEventListener("click", () => get("backup-file").click());
 get("backup-file").addEventListener("change", importBackup);

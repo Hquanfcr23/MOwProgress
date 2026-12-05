@@ -38,6 +38,7 @@ footer span { color: #087257; margin-right: 4px; }
 .backup-actions .secondary { font-size: .875rem; padding-inline: 10px; }
 main { width: min(100%, 1260px); margin-inline: auto; padding: 25px clamp(20px, 4vw, 60px) 45px; }
 .top { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0 25px; }
+.page-views { display: flex; width: fit-content; gap: 3px; padding: 3px; margin-bottom: 13px; border: 1px solid var(--line); border-radius: 11px; background: #eeedf7; }
 .hero {
   isolation: isolate;
   position: relative;
@@ -91,6 +92,13 @@ main { width: min(100%, 1260px); margin-inline: auto; padding: 25px clamp(20px, 
 .xp-rank span { color: #e4ddff; }
 .panel { margin-top: 23px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: clamp(14px, 2.5vw, 24px); }
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.history-filter { max-width: min(250px, 100%); }
+.history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.history-entry { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(86px, .65fr) minmax(76px, auto); gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.history-name, .history-skill, .history-xp { overflow-wrap: anywhere; }
+.history-skill { justify-self: start; padding: 4px 8px; border-radius: 7px; background: var(--tint); color: var(--ink); font-size: .875rem; }
+.history-date { color: var(--muted); font-size: .875rem; }
+.history-xp { justify-self: end; color: #086850; font-variant-numeric: tabular-nums; }
 h2 { font-size: 1.22rem; letter-spacing: -.02em; }
 .sub { color: var(--muted); margin-top: 4px; font-size: .88rem; }
 .week-controls { display: flex; gap: 6px; }
@@ -162,6 +170,11 @@ label[hidden] { display: none; }
   .day-xp { font-size: .72rem; }
   .task { flex-wrap: wrap; gap: 7px; }
   .task-actions { margin-left: auto; }
+}
+@media (max-width: 550px) {
+  .history-entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .history-skill, .history-xp { justify-self: end; }
+  .history-skill { max-width: 135px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

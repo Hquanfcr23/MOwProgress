@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Lên lịch học, hoàn thành nhiệm vụ và tích lũy XP cho từng kỹ năng.">
   <title>Mow Progress · Không gian học tập</title>
-  <link rel="stylesheet" href="./style.css?v=skill-ranks">
-  <script src="./app.js?v=skill-ranks" defer></script>
+  <link rel="stylesheet" href="./style.css?v=history">
+  <script src="./app.js?v=history" defer></script>
 </head>
 <body>
   <div class="workspace">
@@ -26,6 +26,10 @@
     </aside>
     <main>
       <header class="top"><span>Không gian cá nhân</span><span id="today-label"></span></header>
+      <nav class="page-views" aria-label="Chế độ xem">
+        <button type="button" class="view-button" id="show-dashboard" aria-pressed="true">Tiến độ</button>
+        <button type="button" class="view-button" id="show-history" aria-pressed="false">Lịch sử</button>
+      </nav>
       <div id="content"></div>
     </main>
   </div>
