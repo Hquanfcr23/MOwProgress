@@ -120,7 +120,9 @@ main { width: min(100%, 1260px); margin-inline: auto; padding: 25px clamp(20px, 
 .streak-progress::-webkit-progress-bar { background: #ede9ff; border-radius: 999px; }
 .streak-progress::-webkit-progress-value { background: linear-gradient(90deg, #5140c2, #9470ea); border-radius: 999px; }
 .streak-progress::-moz-progress-bar { background: linear-gradient(90deg, #5140c2, #9470ea); border-radius: 999px; }
-.streak-checkpoints { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; margin-top: 8px; color: var(--muted); font-size: .875rem; }
+.streak-checkpoints { position: relative; min-height: 1.4em; margin-top: 8px; color: var(--muted); font-size: .875rem; }
+.streak-checkpoints span { position: absolute; left: var(--checkpoint); transform: translateX(-50%); white-space: nowrap; }
+.streak-checkpoints span:last-child { left: auto; right: 0; transform: none; }
 .streak-checkpoints .reached { color: #4334af; font-weight: 750; }
 .streak-day { margin-top: 12px; font-weight: 650; }
 .streak-note, .streak-rules { margin-top: 8px; color: var(--muted); font-size: .875rem; }

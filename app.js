@@ -355,19 +355,22 @@ function panel(title, subtitle) {
 
 function renderStreak(ledger, activity) {
   const day = dateKey(new Date());
-  const next = streakMilestones.find((milestone) => milestone.days > ledger.streak);
+  const maxDays = streakMilestones.at(-1).days;
   const { section, head } = panel("Chuỗi học", "Tính riêng cho kỹ năng này");
   const summary = node("div", "streak-summary");
   summary.append(node("strong", "streak-count", number.format(ledger.streak) + " ngày"),
     node("span", "streak-shields", "Khiên " + ledger.shields + "/2"));
   head.append(summary);
   const progress = node("progress", "streak-progress");
-  progress.max = next?.days ?? 30;
+  progress.max = maxDays;
   progress.value = Math.min(ledger.streak, progress.max);
   progress.setAttribute("aria-label", "Tiến độ đến mốc chuỗi học");
+  progress.setAttribute("aria-valuetext", ledger.streak + " ngày chuỗi");
   const checkpoints = node("div", "streak-checkpoints");
   for (const milestone of streakMilestones) {
-    checkpoints.append(node("span", ledger.streak >= milestone.days ? "reached" : "", milestone.days + " ngày"));
+    const marker = node("span", ledger.streak >= milestone.days ? "reached" : "", milestone.days + " ngày");
+    marker.style.setProperty("--checkpoint", milestone.days / maxDays * 100 + "%");
+    checkpoints.append(marker);
   }
   const entry = ledger.days.get(day);
   let daily = formatXp(entry?.earned ?? 0n) + " / 0,5 XP giữ chuỗi · "
