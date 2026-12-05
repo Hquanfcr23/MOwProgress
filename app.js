@@ -70,13 +70,23 @@ function moveMonth(key, months) {
 }
 
 function load() {
+  let saved;
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && Array.isArray(saved.skills)) return saved;
+    saved = JSON.parse(localStorage.getItem(storageKey));
   } catch {
     // The dashboard can still open if browser storage is unavailable.
   }
-  return { active: "english", skills: [{ id: "english", name: "Tiếng Anh", tone: 0, tasks: [] }] };
+  const data = saved && Array.isArray(saved.skills) ? saved
+    : { active: "english", skills: [{ id: "english", name: "Tiếng Anh", tone: 0, tasks: [] }] };
+  if (!validDate(data.streakStart)) {
+    data.streakStart = today;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(data));
+    } catch {
+      // The in-memory dashboard can still show the streak.
+    }
+  }
+  return data;
 }
 
 function commit(change) {
@@ -112,8 +122,12 @@ function scheduledOn(task, day) {
   return task.daily ? task.start <= day : task.start === day;
 }
 
-function totalXp(skill) {
-  return skill.tasks.reduce((sum, task) => sum + taskXp(task), xpHundredths(skill.initialXp ?? 0));
+function streaks(through = dateKey(new Date())) {
+  return buildStreaks(state.skills, state.streakStart, through);
+}
+
+function totalXp(skill, ledger = streaks().ledgers.get(skill.id)) {
+  return xpHundredths(skill.initialXp ?? 0) + ledger.xp;
 }
 
 function rankProgress(total) {
@@ -123,10 +137,6 @@ function rankProgress(total) {
   const start = current?.threshold ?? 0n;
   return { name: current?.name ?? "Chưa nhập phẩm", current, next, earned: total - start,
     target: next ? next.threshold - start : null };
-}
-
-function taskXp(task) {
-  return Object.values(task.results).reduce((sum, xp) => sum + xpHundredths(xp), 0n);
 }
 
 function xpHundredths(value) {
@@ -199,6 +209,8 @@ function validTask(task) {
   if (!record(task) || !validId(task.id) || !validName(task.name, 100)
     || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
   return Object.entries(task.results).every(([day, xp]) => validDate(day) && validXp(xp))
+    && (!Object.hasOwn(task, "exhaustedOn") || (Array.isArray(task.exhaustedOn)
+      && task.exhaustedOn.every((day) => validDate(day) && Object.hasOwn(task.results, day))))
     && (!Object.hasOwn(task, "completedAt") || (record(task.completedAt)
       && Object.entries(task.completedAt).every(([day, timestamp]) =>
         Object.hasOwn(task.results, day) && typeof timestamp === "string"
@@ -217,7 +229,8 @@ function readBackup(text) {
   const backup = JSON.parse(text);
   if (backup?.format !== backupFormat || backup.version !== 1) throw new Error("Định dạng không hỗ trợ");
   const { data } = backup;
-  if (!record(data) || !Array.isArray(data.skills) || !data.skills.every(validSkill)) {
+  if (!record(data) || !Array.isArray(data.skills) || !data.skills.every(validSkill)
+    || (Object.hasOwn(data, "streakStart") && !validDate(data.streakStart))) {
     throw new Error("Dữ liệu không hợp lệ");
   }
   const ids = new Set(data.skills.map((skill) => skill.id));
@@ -247,6 +260,7 @@ async function importBackup(event) {
     const saved = commit((next) => {
       next.skills = backup.skills;
       next.active = backup.active;
+      next.streakStart = backup.streakStart ?? dateKey(new Date());
     });
     if (saved) {
       selectedSkill = state.active;
@@ -262,6 +276,7 @@ function render() {
   const content = get("content");
   skills.replaceChildren();
   content.replaceChildren();
+  const activity = streaks();
   get("show-dashboard").setAttribute("aria-pressed", String(pageView === "dashboard"));
   get("show-history").setAttribute("aria-pressed", String(pageView === "history"));
   for (const skill of state.skills) {
@@ -283,7 +298,7 @@ function render() {
     skills.append(item);
   }
   if (pageView === "history") {
-    content.append(renderHistory());
+    content.append(renderHistory(activity.ledgers));
     return;
   }
   const skill = skillIn(state);
@@ -294,6 +309,7 @@ function render() {
     return;
   }
   const hero = node("section", "hero");
+  const ledger = activity.ledgers.get(skill.id);
   const introduction = node("div", "hero-intro");
   const title = node("div", "skill-title");
   const actions = node("div", "edit-actions");
@@ -304,7 +320,7 @@ function render() {
   title.append(node("h1", "", skill.name), actions);
   introduction.append(node("small", "", "Tiến độ kỹ năng"), title);
   const xp = node("div", "xp-card");
-  const { name: rankName, current, next, earned, target } = rankProgress(totalXp(skill));
+  const { name: rankName, current, next, earned, target } = rankProgress(totalXp(skill, ledger));
   const rankTitle = node("strong", "xp-rank", rankName);
   if (current) {
     rankTitle.dataset.tier = current.tier;
@@ -324,7 +340,7 @@ function render() {
   xp.append(xpLine, bar, node("p", "xp-status", status));
   hero.append(introduction, xp);
   const calendarSkills = calendarView === "month" && allSkills ? state.skills : [skill];
-  content.append(hero, renderCalendar(calendarSkills), renderTasks(calendarSkills));
+  content.append(hero, renderStreak(ledger, activity), renderCalendar(calendarSkills, activity.ledgers), renderTasks(calendarSkills, activity.ledgers));
 }
 
 function panel(title, subtitle) {
@@ -337,15 +353,62 @@ function panel(title, subtitle) {
   return { section, head };
 }
 
-function completionHistory(skills, skillId) {
+function renderStreak(ledger, activity) {
+  const day = dateKey(new Date());
+  const next = streakMilestones.find((milestone) => milestone.days > ledger.streak);
+  const { section, head } = panel("Chuỗi học", "Tính riêng cho kỹ năng này");
+  const summary = node("div", "streak-summary");
+  summary.append(node("strong", "streak-count", number.format(ledger.streak) + " ngày"),
+    node("span", "streak-shields", "Khiên " + ledger.shields + "/2"));
+  head.append(summary);
+  const progress = node("progress", "streak-progress");
+  progress.max = next?.days ?? 30;
+  progress.value = Math.min(ledger.streak, progress.max);
+  progress.setAttribute("aria-label", "Tiến độ đến mốc chuỗi học");
+  const checkpoints = node("div", "streak-checkpoints");
+  for (const milestone of streakMilestones) {
+    checkpoints.append(node("span", ledger.streak >= milestone.days ? "reached" : "", milestone.days + " ngày"));
+  }
+  const entry = ledger.days.get(day);
+  let daily = formatXp(entry?.earned ?? 0n) + " / 0,5 XP giữ chuỗi · "
+    + formatXp(activity.stamina.get(day) ?? 0n) + " / 3 XP stamina chung";
+  if (entry?.status === "qualified") daily = "Đã giữ chuỗi hôm nay · "
+    + formatXp(activity.stamina.get(day) ?? 0n) + " / 3 XP stamina chung";
+  if (entry?.status === "recovery") daily = "Exhausted · Hôm nay bắt buộc nghỉ, chuỗi được giữ";
+  if (entry?.status === "vacation") daily = "Nghỉ phép · Hôm nay nghỉ, chuỗi được giữ";
+  if (entry?.boost) daily += " · Rest XP ×2";
+  const note = node("p", "streak-day", daily);
+  section.append(progress, checkpoints, note);
+  if (activity.exhaustedDay === offsetDate(day, 1)) {
+    section.append(node("p", "streak-note", "Exhausted · Ngày mai bắt buộc nghỉ"));
+  }
+  if (ledger.vacationStart && ledger.vacationThrough >= day) {
+    section.append(node("p", "streak-note", "Nghỉ phép " + shortDate.format(calendarDate(ledger.vacationStart))
+      + " – " + shortDate.format(calendarDate(ledger.vacationThrough)) + " · ×2 XP trong hai ngày đầu quay lại học"));
+  }
+  if (entry?.bonus) section.append(node("p", "streak-note", "Thưởng mốc chuỗi hôm nay +" + formatXp(entry.bonus) + " XP"));
+  const rules = node("details", "streak-rules");
+  const rewards = node("ul");
+  rewards.append(
+    node("li", "", "Mỗi 7 ngày đạt chuẩn · Từ 5 XP · +1,5 XP và 1 khiên"),
+    node("li", "", "14 ngày · Từ 11 XP · +3,5 XP"),
+    node("li", "", "30 ngày · Từ 24 XP · +8 XP và 3 ngày nghỉ đầu tháng sau")
+  );
+  rules.append(node("summary", "", "Mốc thưởng và luật chuỗi"), rewards,
+    node("p", "", "Khi còn khiên, ngày thiếu 0,5 XP tự dùng một khiên và ghi 0 XP. Khiên giữ nguyên chuỗi. XP thưởng không tính vào trần ngày."));
+  section.append(rules);
+  return section;
+}
+
+function completionHistory(skills, skillId, ledgers) {
   const entries = [];
   for (const skill of skills) {
     if (skillId && skill.id !== skillId) continue;
     for (const task of skill.tasks) {
-      for (const [scheduledDay, xp] of Object.entries(task.results)) {
+      for (const scheduledDay of Object.keys(task.results)) {
         const timestamp = task.completedAt?.[scheduledDay];
         const day = timestamp ? dateKey(new Date(timestamp)) : scheduledDay;
-        entries.push({ skill, task, day, timestamp, xp });
+        entries.push({ skill, task, day, timestamp, xp: creditedXp(ledgers.get(skill.id), task, scheduledDay) });
       }
     }
   }
@@ -353,9 +416,9 @@ function completionHistory(skills, skillId) {
     || (b.timestamp ?? "").localeCompare(a.timestamp ?? ""));
 }
 
-function renderHistory() {
+function renderHistory(ledgers) {
   if (!state.skills.some((skill) => skill.id === historySkill)) historySkill = "";
-  const entries = completionHistory(state.skills, historySkill);
+  const entries = completionHistory(state.skills, historySkill, ledgers);
   const { section, head } = panel("Lịch sử hoàn thành", number.format(entries.length) + " lượt hoàn thành");
   const filter = node("select", "calendar-scope history-filter");
   filter.append(new Option("Tất cả kỹ năng", ""));
@@ -381,7 +444,7 @@ function renderHistory() {
     skillLabel.style.setProperty("--tint", tint);
     skillLabel.style.setProperty("--ink", ink);
     item.append(node("strong", "history-name", task.name), skillLabel, date,
-      node("strong", "history-xp", "+" + formatXp(xpHundredths(xp)) + " XP"));
+      node("strong", "history-xp", "+" + formatXp(xp) + " XP"));
     list.append(item);
   }
   section.append(list);
@@ -394,23 +457,25 @@ function selectDate(date, focusSelector) {
   document.querySelector(focusSelector)?.focus();
 }
 
-function daySummary(skills, day) {
+function daySummary(skills, day, ledgers) {
   let count = 0;
   let completed = 0;
   let xp = 0n;
   for (const skill of skills) {
+    const ledger = ledgers.get(skill.id);
+    xp += ledger.days.get(day)?.bonus ?? 0n;
     for (const task of tasksOn(skill, day)) {
       count++;
       if (Object.hasOwn(task.results, day)) {
         completed++;
-        xp += xpHundredths(task.results[day]);
+        xp += creditedXp(ledger, task, day);
       }
     }
   }
   return { count, completed, xp };
 }
 
-function renderCalendar(skills) {
+function renderCalendar(skills, ledgers) {
   const monthly = calendarView === "month";
   const start = monthly ? selectedDate.slice(0, 8) + "01" : weekStart(selectedDate);
   const range = monthly ? monthDate.format(calendarDate(start))
@@ -464,7 +529,7 @@ function renderCalendar(skills) {
   for (let index = 0; index < (monthly ? 31 : 7); index++) {
     const day = offsetDate(start, index);
     if (monthly && !day.startsWith(month + "-")) break;
-    const { completed, count, xp } = daySummary(skills, day);
+    const { completed, count, xp } = daySummary(skills, day, ledgers);
     const points = formatXp(xp) + " XP";
     const name = longDate.format(calendarDate(day)) + ", " + completed + "/" + count + " nhiệm vụ hoàn thành, " + points;
     const tile = button("day", undefined, () => selectDate(day, '.day[aria-pressed="true"]'), name);
@@ -480,7 +545,7 @@ function renderCalendar(skills) {
   return section;
 }
 
-function renderTasks(skills) {
+function renderTasks(skills, ledgers) {
   const day = selectedDate;
   const overall = calendarView === "month" && allSkills;
   const { section, head } = panel(overall ? "Nhiệm vụ của tất cả kỹ năng" : "Nhiệm vụ", longDate.format(calendarDate(day)));
@@ -496,7 +561,7 @@ function renderTasks(skills) {
     const name = node("div", "task-name", task.name);
     if (overall) name.append(node("small", "", skill.name));
     if (task.daily && scheduledOn(task, day)) name.append(node("small", "", "Hằng ngày"));
-    const status = done ? "Đã xong · +" + formatXp(xpHundredths(task.results[day])) + " XP" : "Chưa xong";
+    const status = done ? "Đã xong · +" + formatXp(creditedXp(ledgers.get(skill.id), task, day)) + " XP" : "Chưa xong";
     const edit = button("action-button edit-action", "Sửa", () => openTask(skill.id, task), "Sửa nhiệm vụ: " + task.name);
     edit.dataset.editTaskId = check.dataset.taskId;
     const buttons = node("div", "edit-actions");
@@ -560,8 +625,9 @@ function deleteSkill(skill) {
 }
 
 function deleteTask(skillId, task) {
+  const credit = [...(streaks().ledgers.get(skillId).credits.get(task.id)?.values() ?? [])].reduce((sum, xp) => sum + xp, 0n);
   const description = "Xóa “" + task.name + "” và mọi lần xuất hiện trên lịch. "
-    + formatXp(taskXp(task)) + " XP đã ghi cho nhiệm vụ này sẽ được trừ.";
+    + formatXp(credit) + " XP của nhiệm vụ sẽ bị xóa. Chuỗi và thưởng được tính lại.";
   confirmDelete("Xóa nhiệm vụ", description, () => {
     const saved = commit((next) => {
       const skill = next.skills.find((item) => item.id === skillId);
@@ -646,6 +712,19 @@ function openResult(skillId, task, day) {
   const previous = task.results[day];
   const xp = xpInput(previous);
   const elements = [field("Điểm kinh nghiệm (XP)", xp)];
+  const tracked = day >= state.streakStart;
+  const exhausted = input("checkbox", "exhausted");
+  exhausted.required = false;
+  exhausted.checked = Boolean(task.exhaustedOn?.includes(day));
+  if (tracked) {
+    const report = field("Báo kiệt sức · nghỉ bắt buộc ngày kế tiếp", exhausted);
+    report.className = "checkbox";
+    report.prepend(exhausted);
+    const hint = node("p", "sub", "Trần 3 XP mỗi ngày dùng chung cho các kỹ năng. Chỉ báo kiệt sức khi tổng XP đã nhập trong ngày từ 3 trở lên.");
+    elements.push(report, hint);
+    xp.addEventListener("input", () => exhausted.setCustomValidity(""));
+    exhausted.addEventListener("change", () => exhausted.setCustomValidity(""));
+  }
   const reopen = input("checkbox", "reopen");
   reopen.required = false;
   if (previous !== undefined) {
@@ -655,13 +734,42 @@ function openResult(skillId, task, day) {
     elements.push(label);
     reopen.addEventListener("change", () => {
       xp.disabled = reopen.checked;
+      exhausted.disabled = reopen.checked;
     });
   }
   openDialog(previous === undefined ? "Hoàn thành nhiệm vụ" : "Sửa kết quả", "Lưu kết quả", elements, () => {
     const value = reopen.checked ? null : readXpInput(xp);
     if (!reopen.checked && value === null) return false;
+    if (!reopen.checked) {
+      const currentDay = dateKey(new Date());
+      const activity = streaks(currentDay);
+      const entry = activity.ledgers.get(skillId).days.get(day);
+      if (day > currentDay || (!tracked && previous === undefined)) {
+        xp.setCustomValidity(day > currentDay ? "Chỉ ghi kết quả đến ngày hôm nay."
+          : "Ngày này trước thời điểm bắt đầu tính chuỗi.");
+        xp.reportValidity();
+        return false;
+      }
+      if (entry?.status === "vacation" || entry?.status === "recovery") {
+        xp.setCustomValidity("Ngày nghỉ bắt buộc. Bạn có thể xem hoặc mở lại kết quả cũ.");
+        xp.reportValidity();
+        return false;
+      }
+      const effort = state.skills.reduce((sum, skill) => {
+        const status = activity.ledgers.get(skill.id).days.get(day)?.status;
+        if (status === "vacation" || status === "recovery") return sum;
+        return skill.tasks.reduce((subtotal, item) => subtotal
+          + xpHundredths(skill.id === skillId && item.id === task.id ? value : item.results[day] ?? 0), sum);
+      }, 0n);
+      if (exhausted.checked && effort < staminaCap) {
+        exhausted.setCustomValidity("Cần nhập tổng cộng ít nhất 3 XP ngày này để báo kiệt sức.");
+        exhausted.reportValidity();
+        return false;
+      }
+    }
     const saved = commit((next) => {
       const edited = taskIn(next, skillId, task.id);
+      if (edited.exhaustedOn) edited.exhaustedOn = edited.exhaustedOn.filter((date) => date !== day);
       if (reopen.checked) {
         delete edited.results[day];
         if (edited.completedAt) delete edited.completedAt[day];
@@ -671,9 +779,13 @@ function openResult(skillId, task, day) {
           edited.completedAt[day] = new Date().toISOString();
         }
         edited.results[day] = value;
+        if (exhausted.checked) (edited.exhaustedOn ??= []).push(day);
       }
     });
-    if (saved) notify(reopen.checked ? "Đã mở lại nhiệm vụ" : "Đã lưu " + formatXp(xpHundredths(value)) + " XP");
+    if (saved) {
+      const credit = creditedXp(streaks().ledgers.get(skillId), task, day);
+      notify(reopen.checked ? "Đã mở lại nhiệm vụ" : "Đã ghi nhận " + formatXp(credit) + " XP");
+    }
     return saved;
   });
 }

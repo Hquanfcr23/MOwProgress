@@ -113,6 +113,19 @@ main { width: min(100%, 1260px); margin-inline: auto; padding: 25px clamp(20px, 
 .xp-progress::-webkit-progress-value { background: linear-gradient(90deg, #f3b94f, #ffe6a0); border-radius: 999px; }
 .xp-progress::-moz-progress-bar { background: linear-gradient(90deg, #f3b94f, #ffe6a0); border-radius: 999px; }
 .xp-status { color: #e4ddff; font-size: .875rem; }
+.streak-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.streak-count { color: #503bb0; font-size: 1.2rem; }
+.streak-shields { border-radius: 8px; padding: 5px 9px; background: #ede9ff; color: #4334af; font-size: .875rem; font-weight: 650; }
+.streak-progress { display: block; width: 100%; height: 10px; appearance: none; border: 0; border-radius: 999px; background: #ede9ff; color: #654bd3; }
+.streak-progress::-webkit-progress-bar { background: #ede9ff; border-radius: 999px; }
+.streak-progress::-webkit-progress-value { background: linear-gradient(90deg, #5140c2, #9470ea); border-radius: 999px; }
+.streak-progress::-moz-progress-bar { background: linear-gradient(90deg, #5140c2, #9470ea); border-radius: 999px; }
+.streak-checkpoints { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; margin-top: 8px; color: var(--muted); font-size: .875rem; }
+.streak-checkpoints .reached { color: #4334af; font-weight: 750; }
+.streak-day { margin-top: 12px; font-weight: 650; }
+.streak-note, .streak-rules { margin-top: 8px; color: var(--muted); font-size: .875rem; }
+.streak-rules summary { width: fit-content; cursor: pointer; color: #4334af; font-weight: 650; }
+.streak-rules ul { padding-inline-start: 20px; }
 .panel { margin-top: 23px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: clamp(14px, 2.5vw, 24px); }
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .history-filter { max-width: min(250px, 100%); }
