@@ -395,7 +395,7 @@ function renderStreak(ledger, activity) {
     node("li", "", "30 ngày · Từ 24 XP · +8 XP và 3 ngày nghỉ đầu tháng sau")
   );
   rules.append(node("summary", "", "Mốc thưởng và luật chuỗi"), rewards,
-    node("p", "", "Khi còn khiên, ngày thiếu 0,5 XP tự dùng một khiên và ghi 0 XP. Khiên giữ nguyên chuỗi. XP thưởng không tính vào trần ngày."));
+    node("p", "", "Khi còn khiên, ngày thiếu 0,5 XP tự dùng một khiên. Số XP đã kiếm và số ngày chuỗi được giữ nguyên. XP thưởng không tính vào trần ngày."));
   section.append(rules);
   return section;
 }

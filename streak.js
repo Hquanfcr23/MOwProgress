@@ -21,8 +21,6 @@ function settleStreakDay(ledger, entry, day, through) {
     if (ledger.shields > 0) {
       ledger.shields--;
       entry.status = "freeze";
-      entry.earned = 0n;
-      entry.credits.clear();
     } else {
       ledger.streak = 0;
       ledger.recentXp = [];
