@@ -31,10 +31,11 @@ const get = (id) => document.getElementById(id);
 const dialog = get("dialog");
 const form = get("form");
 const fields = get("fields");
-const today = dateKey(new Date());
+let today = dateKey(new Date());
 let selectedDate = today;
 let calendarView = "week";
 let allSkills = false;
+let storageSnapshot;
 let state = load();
 let selectedSkill = state.active;
 let pageView = "dashboard";
@@ -45,11 +46,15 @@ let toastTimer;
 function dateKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-  return date.getFullYear() + "-" + month + "-" + day;
+  return String(date.getFullYear()).padStart(4, "0") + "-" + month + "-" + day;
 }
 
 function calendarDate(key) {
-  return new Date(key + "T12:00:00");
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(12, 0, 0, 0);
+  return date;
 }
 
 function offsetDate(key, days) {
@@ -75,16 +80,19 @@ function moveMonth(key, months) {
 function load() {
   let saved;
   try {
-    saved = JSON.parse(localStorage.getItem(storageKey));
+    storageSnapshot = localStorage.getItem(storageKey);
+    saved = JSON.parse(storageSnapshot);
   } catch {
     // The dashboard can still open if browser storage is unavailable.
   }
   const data = saved && Array.isArray(saved.skills) ? saved
     : { active: "english", skills: [{ id: "english", name: "Tiếng Anh", tone: 0, tasks: [] }] };
   if (!validDate(data.streakStart)) {
-    data.streakStart = today;
+    initializeStreak(data);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(data));
+      const snapshot = JSON.stringify(data);
+      localStorage.setItem(storageKey, snapshot);
+      storageSnapshot = snapshot;
     } catch {
       // The in-memory dashboard can still show the streak.
     }
@@ -92,17 +100,41 @@ function load() {
   return data;
 }
 
+function initializeStreak(data) {
+  data.streakStart = dateKey(new Date());
+  for (const skill of data.skills) {
+    for (const task of skill.tasks) {
+      const savedDays = Object.keys(task.results).filter((day) => day >= data.streakStart);
+      if (savedDays.length) task.legacyXpDays = savedDays;
+    }
+  }
+}
+
 function commit(change) {
-  const next = structuredClone(state);
-  change(next);
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
+    if (localStorage.getItem(storageKey) !== storageSnapshot) {
+      if (dialog.open) dialog.close();
+      refreshStoredData("Dữ liệu đã đổi ở tab khác. Hãy mở lại thao tác trên dữ liệu mới.");
+      return false;
+    }
+    const next = structuredClone(state);
+    change(next);
+    const snapshot = JSON.stringify(next);
+    localStorage.setItem(storageKey, snapshot);
+    storageSnapshot = snapshot;
+    state = next;
   } catch {
     notify("Không thể lưu. Hãy kiểm tra quyền lưu trữ của trình duyệt.");
     return false;
   }
-  state = next;
   return true;
+}
+
+function refreshStoredData(message) {
+  state = load();
+  if (!skillIn(state)) selectedSkill = state.active;
+  render();
+  if (message) notify(message);
 }
 
 function id() {
@@ -194,7 +226,7 @@ function exportBackup() {
 }
 
 function validDate(key) {
-  return typeof key === "string" && /^\d{4}-\d{2}-\d{2}$/.test(key) && dateKey(calendarDate(key)) === key;
+  return typeof key === "string" && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(key) && dateKey(calendarDate(key)) === key;
 }
 
 function record(value) {
@@ -217,6 +249,8 @@ function validTask(task) {
   if (!record(task) || !validId(task.id) || !validName(task.name, 100)
     || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
   return Object.entries(task.results).every(([day, xp]) => validDate(day) && validXp(xp))
+    && (!Object.hasOwn(task, "legacyXpDays") || (Array.isArray(task.legacyXpDays)
+      && task.legacyXpDays.every((day) => validDate(day) && Object.hasOwn(task.results, day))))
     && (!Object.hasOwn(task, "exhaustedOn") || (Array.isArray(task.exhaustedOn)
       && task.exhaustedOn.every((day) => validDate(day) && Object.hasOwn(task.results, day))))
     && (!Object.hasOwn(task, "completedAt") || (record(task.completedAt)
@@ -275,7 +309,8 @@ async function importBackup(event) {
     const saved = commit((next) => {
       next.skills = data.skills;
       next.active = data.active;
-      next.streakStart = data.streakStart ?? dateKey(new Date());
+      if (data.streakStart) next.streakStart = data.streakStart;
+      else initializeStreak(next);
     });
     if (saved) {
       selectedSkill = state.active;
@@ -505,7 +540,7 @@ function renderCalendar(skills, ledgers) {
     const toggle = button("view-button", label, () => {
       calendarView = view;
       render();
-      document.querySelector('.view-button[aria-pressed="true"]')?.focus();
+      document.querySelector('.calendar-views .view-button[aria-pressed="true"]')?.focus();
     });
     toggle.setAttribute("aria-pressed", String(calendarView === view));
     views.append(toggle);
@@ -525,10 +560,16 @@ function renderCalendar(skills, ledgers) {
   }
   const controls = node("div", "week-controls");
   const period = monthly ? "Tháng" : "Tuần";
-  const adjacent = (direction) => monthly ? moveMonth(selectedDate, direction) : offsetDate(selectedDate, direction * 7);
+  const adjacent = (direction) => {
+    const candidate = monthly ? moveMonth(selectedDate, direction) : offsetDate(selectedDate, direction * 7);
+    return validDate(candidate) ? candidate : direction < 0 ? "1000-01-01" : "9999-12-31";
+  };
   const previous = button("icon-button previous", "‹", () => selectDate(adjacent(-1), ".previous"), period + " trước");
   const current = button("secondary current", "Hôm nay", () => selectDate(dateKey(new Date()), ".current"));
   const next = button("icon-button next", "›", () => selectDate(adjacent(1), ".next"), period + " sau");
+  const periodStart = (day) => monthly ? day.slice(0, 7) : weekStart(day);
+  previous.disabled = periodStart(adjacent(-1)) === periodStart(selectedDate);
+  next.disabled = periodStart(adjacent(1)) === periodStart(selectedDate);
   controls.append(previous, current, next);
   toolbar.append(controls);
   head.append(toolbar);
@@ -547,6 +588,10 @@ function renderCalendar(skills, ledgers) {
   for (let index = 0; index < (monthly ? 31 : 7); index++) {
     const day = offsetDate(start, index);
     if (monthly && !day.startsWith(month + "-")) break;
+    if (!validDate(day)) {
+      days.append(node("span", "day-blank"));
+      continue;
+    }
     const { completed, count, xp } = daySummary(skills, day, ledgers);
     const points = formatXp(xp) + " XP";
     const name = longDate.format(calendarDate(day)) + ", " + completed + "/" + count + " nhiệm vụ hoàn thành, " + points;
@@ -730,7 +775,7 @@ function openResult(skillId, task, day) {
   const previous = task.results[day];
   const xp = xpInput(previous);
   const elements = [field("Điểm kinh nghiệm (XP)", xp)];
-  const tracked = day >= state.streakStart;
+  const tracked = day >= state.streakStart && !task.legacyXpDays?.includes(day);
   const exhausted = input("checkbox", "exhausted");
   exhausted.required = false;
   exhausted.checked = Boolean(task.exhaustedOn?.includes(day));
@@ -762,22 +807,22 @@ function openResult(skillId, task, day) {
       const currentDay = dateKey(new Date());
       const activity = streaks(currentDay);
       const entry = activity.ledgers.get(skillId).days.get(day);
-      if (day > currentDay || (!tracked && previous === undefined)) {
+      if ((day > currentDay && previous === undefined) || (!tracked && previous === undefined)) {
         xp.setCustomValidity(day > currentDay ? "Chỉ ghi kết quả đến ngày hôm nay."
           : "Ngày này trước thời điểm bắt đầu tính chuỗi.");
         xp.reportValidity();
         return false;
       }
-      if (entry?.status === "vacation" || entry?.status === "recovery") {
+      if (tracked && (entry?.status === "vacation" || entry?.status === "recovery")) {
         xp.setCustomValidity("Ngày nghỉ bắt buộc. Bạn có thể xem hoặc mở lại kết quả cũ.");
         xp.reportValidity();
         return false;
       }
-      const effort = state.skills.reduce((sum, skill) => {
+      const effort = !exhausted.checked ? 0n : state.skills.reduce((sum, skill) => {
         const status = activity.ledgers.get(skill.id).days.get(day)?.status;
         if (status === "vacation" || status === "recovery") return sum;
         return skill.tasks.reduce((subtotal, item) => subtotal
-          + xpHundredths(skill.id === skillId && item.id === task.id ? value : item.results[day] ?? 0), sum);
+          + (item.legacyXpDays?.includes(day) ? 0n : xpHundredths(skill.id === skillId && item.id === task.id ? value : item.results[day] ?? 0)), sum);
       }, 0n);
       if (exhausted.checked && effort < staminaCap) {
         exhausted.setCustomValidity("Cần nhập tổng cộng ít nhất 3 XP ngày này để báo kiệt sức.");
@@ -791,6 +836,7 @@ function openResult(skillId, task, day) {
       if (reopen.checked) {
         delete edited.results[day];
         if (edited.completedAt) delete edited.completedAt[day];
+        if (edited.legacyXpDays) edited.legacyXpDays = edited.legacyXpDays.filter((date) => date !== day);
       } else {
         if (!Object.hasOwn(edited.results, day)) {
           edited.completedAt ??= {};
@@ -837,5 +883,16 @@ get("backup-file").addEventListener("change", importBackup);
 get("backup-version").textContent = "Phiên bản " + appVersion;
 get("close-dialog").addEventListener("click", () => dialog.close());
 get("cancel-dialog").addEventListener("click", () => dialog.close());
+window.addEventListener("storage", (event) => {
+  if ((event.key === storageKey || event.key === null) && !dialog.open) refreshStoredData();
+});
+window.addEventListener("focus", () => {
+  const currentDay = dateKey(new Date());
+  if (today === currentDay) return;
+  if (selectedDate === today && !dialog.open) selectedDate = currentDay;
+  today = currentDay;
+  get("today-label").textContent = longDate.format(calendarDate(today));
+  if (!dialog.open) render();
+});
 get("today-label").textContent = longDate.format(calendarDate(today));
 render();

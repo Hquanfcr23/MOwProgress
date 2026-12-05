@@ -49,6 +49,7 @@ function settleStreakDay(ledger, entry, day, through) {
 function buildStreaks(skills, start, through) {
   const ledgers = new Map(skills.map((skill) => [skill.id, streakLedger()]));
   const byDay = new Map();
+  const legacyByDay = new Map();
   const stamina = new Map();
   let exhaustedDay = null;
 
@@ -59,9 +60,13 @@ function buildStreaks(skills, start, through) {
       ledger.credits.set(task.id, credits);
       for (const [day, points] of Object.entries(task.results)) {
         const amount = xpHundredths(points);
-        if (day < start) {
+        const legacy = task.legacyXpDays?.includes(day);
+        if (day < start || legacy) {
           ledger.xp += amount;
           credits.set(day, amount);
+          if (legacy && day >= start && day <= through) {
+            legacyByDay.set(day, (legacyByDay.get(day) ?? 0n) + amount);
+          }
         } else if (day <= through) {
           if (!byDay.has(day)) byDay.set(day, []);
           byDay.get(day).push({ skillId: skill.id, taskId: task.id, amount,
@@ -71,7 +76,14 @@ function buildStreaks(skills, start, through) {
     }
   }
 
+  const datedRecords = [...new Set([...byDay.keys(), ...legacyByDay.keys()])].sort();
+  let recordIndex = 0;
   for (let day = start; day <= through; day = offsetDate(day, 1)) {
+    while (recordIndex < datedRecords.length && datedRecords[recordIndex] < day) recordIndex++;
+    if (day < through && day !== exhaustedDay && ![...ledgers.values()].some((ledger) =>
+      ledger.streak || (ledger.vacationThrough && ledger.vacationThrough >= day))) {
+      day = datedRecords[recordIndex] ?? through;
+    }
     const recovery = day === exhaustedDay;
     const entries = new Map();
     for (const [id, ledger] of ledgers) {
@@ -81,7 +93,8 @@ function buildStreaks(skills, start, through) {
         boost: !vacation && !recovery && ledger.restBoosts > 0 && day > ledger.vacationThrough });
     }
 
-    let spent = 0n;
+    const legacy = legacyByDay.get(day) ?? 0n;
+    let spent = legacy < staminaCap ? legacy : staminaCap;
     let effort = 0n;
     let reported = false;
     const attempts = byDay.get(day) ?? [];
