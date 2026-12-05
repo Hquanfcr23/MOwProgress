@@ -3,6 +3,7 @@
 const storageKey = "mow-progress-v1";
 const backupFormat = "mow-progress";
 const number = new Intl.NumberFormat("vi-VN");
+const xpPattern = "[0-9]+([.,][0-9]{1,2})?";
 const longDate = new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long" });
 const shortDate = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric" });
 const monthDate = new Intl.DateTimeFormat("vi-VN", { month: "long", year: "numeric" });
@@ -99,7 +100,23 @@ function totalXp(skill) {
 }
 
 function taskXp(task) {
-  return Object.values(task.results).reduce((sum, xp) => sum + BigInt(xp), 0n);
+  return Object.values(task.results).reduce((sum, xp) => sum + xpHundredths(xp), 0n);
+}
+
+function xpHundredths(value) {
+  const [whole, fraction = ""] = String(value).split(/[.,]/);
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+}
+
+function formatXp(hundredths) {
+  const whole = number.format(hundredths / 100n);
+  const fraction = String(hundredths % 100n).padStart(2, "0").replace(/0+$/, "");
+  return fraction ? whole + "," + fraction : whole;
+}
+
+function validXp(value) {
+  return typeof value === "number" && value >= 0 && value <= Number.MAX_SAFE_INTEGER
+    && /^[0-9]+(\.[0-9]{1,2})?$/.test(String(value));
 }
 
 function node(tag, className, label) {
@@ -156,7 +173,7 @@ function validTask(task) {
   if (!record(task) || !validId(task.id) || !validName(task.name, 100)
     || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
   return Object.entries(task.results).every(([day, xp]) =>
-    validDate(day) && Number.isSafeInteger(xp) && xp >= 0);
+    validDate(day) && validXp(xp));
 }
 
 function validSkill(skill) {
@@ -250,7 +267,7 @@ function render() {
   title.append(node("h1", "", skill.name), actions);
   introduction.append(node("small", "", "Tiến độ kỹ năng"), title);
   const xp = node("div", "xp-card");
-  const points = node("strong", "xp-value", number.format(totalXp(skill)));
+  const points = node("strong", "xp-value", formatXp(totalXp(skill)));
   points.append(node("span", "xp-unit", " XP"));
   xp.append(node("span", "xp-label", "Kinh nghiệm tích lũy"), points);
   hero.append(introduction, xp);
@@ -283,7 +300,7 @@ function daySummary(skills, day) {
       count++;
       if (Object.hasOwn(task.results, day)) {
         completed++;
-        xp += BigInt(task.results[day]);
+        xp += xpHundredths(task.results[day]);
       }
     }
   }
@@ -345,7 +362,7 @@ function renderCalendar(skills) {
     const day = offsetDate(start, index);
     if (monthly && !day.startsWith(month + "-")) break;
     const { completed, count, xp } = daySummary(skills, day);
-    const points = number.format(xp) + " XP";
+    const points = formatXp(xp) + " XP";
     const name = longDate.format(calendarDate(day)) + ", " + completed + "/" + count + " nhiệm vụ hoàn thành, " + points;
     const tile = button("day", undefined, () => selectDate(day, '.day[aria-pressed="true"]'), name);
     tile.setAttribute("aria-pressed", String(day === selectedDate));
@@ -376,7 +393,7 @@ function renderTasks(skills) {
     const name = node("div", "task-name", task.name);
     if (overall) name.append(node("small", "", skill.name));
     if (task.daily && scheduledOn(task, day)) name.append(node("small", "", "Hằng ngày"));
-    const status = done ? "Đã xong · +" + number.format(task.results[day]) + " XP" : "Chưa xong";
+    const status = done ? "Đã xong · +" + formatXp(xpHundredths(task.results[day])) + " XP" : "Chưa xong";
     const edit = button("action-button edit-action", "Sửa", () => openTask(skill.id, task), "Sửa nhiệm vụ: " + task.name);
     edit.dataset.editTaskId = check.dataset.taskId;
     const buttons = node("div", "edit-actions");
@@ -424,7 +441,7 @@ function confirmDelete(label, description, remove) {
 }
 
 function deleteSkill(skill) {
-  const description = "Xóa “" + skill.name + "” cùng toàn bộ nhiệm vụ và " + number.format(totalXp(skill)) + " XP của kỹ năng này.";
+  const description = "Xóa “" + skill.name + "” cùng toàn bộ nhiệm vụ và " + formatXp(totalXp(skill)) + " XP của kỹ năng này.";
   confirmDelete("Xóa kỹ năng", description, () => {
     const saved = commit((next) => {
       const index = next.skills.findIndex((item) => item.id === skill.id);
@@ -441,7 +458,7 @@ function deleteSkill(skill) {
 
 function deleteTask(skillId, task) {
   const description = "Xóa “" + task.name + "” và mọi lần xuất hiện trên lịch. "
-    + number.format(taskXp(task)) + " XP đã ghi cho nhiệm vụ này sẽ được trừ.";
+    + formatXp(taskXp(task)) + " XP đã ghi cho nhiệm vụ này sẽ được trừ.";
   confirmDelete("Xóa nhiệm vụ", description, () => {
     const saved = commit((next) => {
       const skill = next.skills.find((item) => item.id === skillId);
@@ -498,10 +515,12 @@ function openTask(skillId, task) {
 
 function openResult(skillId, task, day) {
   const previous = task.results[day];
-  const xp = input("number", "xp", previous ?? "");
-  xp.min = "0";
-  xp.max = String(Number.MAX_SAFE_INTEGER);
-  xp.step = "1";
+  const xp = input("text", "xp", previous === undefined ? "" : String(previous).replace(".", ","));
+  xp.inputMode = "decimal";
+  xp.pattern = xpPattern;
+  xp.placeholder = "Ví dụ 1,25";
+  xp.title = "Nhập số không âm với tối đa hai chữ số thập phân.";
+  xp.addEventListener("input", () => xp.setCustomValidity(""));
   const elements = [field("Điểm kinh nghiệm (XP)", xp)];
   const reopen = input("checkbox", "reopen");
   reopen.required = false;
@@ -515,12 +534,18 @@ function openResult(skillId, task, day) {
     });
   }
   openDialog(previous === undefined ? "Hoàn thành nhiệm vụ" : "Sửa kết quả", "Lưu kết quả", elements, () => {
+    const value = Number(xp.value.replace(",", "."));
+    if (!reopen.checked && (!validXp(value) || xpHundredths(value) !== xpHundredths(xp.value))) {
+      xp.setCustomValidity("Điểm XP vượt quá độ chính xác có thể lưu.");
+      xp.reportValidity();
+      return false;
+    }
     const saved = commit((next) => {
       const { results } = taskIn(next, skillId, task.id);
       if (reopen.checked) delete results[day];
-      else results[day] = xp.valueAsNumber;
+      else results[day] = value;
     });
-    if (saved) notify(reopen.checked ? "Đã mở lại nhiệm vụ" : "Đã lưu " + number.format(xp.valueAsNumber) + " XP");
+    if (saved) notify(reopen.checked ? "Đã mở lại nhiệm vụ" : "Đã lưu " + formatXp(xpHundredths(value)) + " XP");
     return saved;
   });
 }
