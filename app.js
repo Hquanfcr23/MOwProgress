@@ -248,7 +248,8 @@ function validTimestamp(value) {
 function validTask(task) {
   if (!record(task) || !validId(task.id) || !validName(task.name, 100)
     || !validDate(task.start) || typeof task.daily !== "boolean" || !record(task.results)) return false;
-  return Object.entries(task.results).every(([day, xp]) => validDate(day) && validXp(xp))
+  return (!Object.hasOwn(task, "note") || typeof task.note === "string")
+    && Object.entries(task.results).every(([day, xp]) => validDate(day) && validXp(xp))
     && (!Object.hasOwn(task, "legacyXpDays") || (Array.isArray(task.legacyXpDays)
       && task.legacyXpDays.every((day) => validDate(day) && Object.hasOwn(task.results, day))))
     && (!Object.hasOwn(task, "exhaustedOn") || (Array.isArray(task.exhaustedOn)
@@ -624,6 +625,7 @@ function renderTasks(skills, ledgers) {
     const name = node("div", "task-name", task.name);
     if (overall) name.append(node("small", "", skill.name));
     if (task.daily && scheduledOn(task, day)) name.append(node("small", "", "Hằng ngày"));
+    if (task.note) name.append(node("p", "task-note", task.note));
     const status = done ? "Đã xong · +" + formatXp(creditedXp(ledgers.get(skill.id), task, day)) + " XP" : "Chưa xong";
     const edit = button("action-button edit-action", "Sửa", () => openTask(skill.id, task), "Sửa nhiệm vụ: " + task.name);
     edit.dataset.editTaskId = check.dataset.taskId;
@@ -734,14 +736,19 @@ function openTask(skillId, task) {
   const frequency = node("select");
   frequency.append(new Option("Một ngày", "once"), new Option("Hằng ngày", "daily"));
   frequency.value = task?.daily ? "daily" : "once";
+  const note = node("textarea");
+  note.name = "note";
+  note.rows = 3;
+  note.value = task?.note ?? "";
   const elements = [
-    field("Tên nhiệm vụ", name), field("Ngày bắt đầu", date), field("Lặp lại", frequency)
+    field("Tên nhiệm vụ", name), field("Ngày bắt đầu", date), field("Lặp lại", frequency),
+    field("Ghi chú (tùy chọn)", note)
   ];
   if (task && Object.keys(task.results).length) {
     elements.push(node("p", "sub", "Kết quả và XP đã ghi vẫn nằm ở ngày cũ khi bạn đổi lịch."));
   }
   openDialog(task ? "Sửa nhiệm vụ" : "Thêm nhiệm vụ", "Lưu nhiệm vụ", elements, () => {
-    const schedule = { name: name.value.trim(), start: date.value, daily: frequency.value === "daily" };
+    const schedule = { name: name.value.trim(), start: date.value, daily: frequency.value === "daily", note: note.value.trim() };
     const saved = commit((next) => {
       if (task) Object.assign(taskIn(next, skillId, task.id), schedule);
       else skillIn(next).tasks.push({ id: id(), ...schedule, results: {} });

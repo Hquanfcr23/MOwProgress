@@ -10,9 +10,9 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #7462ef; outline-offset: 3px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #7462ef; outline-offset: 3px; }
 button { transition: background .18s, transform .18s, border-color .18s, box-shadow .18s; }
 button:active { transform: scale(.97); }
 h1, h2, p { margin: 0; }
@@ -166,6 +166,7 @@ h2 { font-size: 1.22rem; letter-spacing: -.02em; }
 .task.done { border-left-color: #39a789; }
 .task-name { flex: 1; min-width: 0; font-weight: 650; }
 .task-name small { display: inline-block; margin-left: 7px; color: var(--muted); font-weight: 500; }
+.task-note { margin-top: 4px; color: var(--muted); font-size: .875rem; font-weight: 400; white-space: pre-wrap; }
 .task-actions { display: flex; align-items: center; gap: 9px; }
 .task-status { font-size: .875rem; color: #525c76; }
 .done .task-status { color: #086850; font-weight: 650; }
@@ -183,7 +184,8 @@ dialog::backdrop { background: #18163580; }
 .primary.danger:hover { background: #861b2c; box-shadow: none; }
 #fields { display: grid; gap: 14px; margin-top: 15px; }
 label { display: grid; gap: 5px; font-weight: 650; font-size: .9rem; }
-input, select { width: 100%; min-width: 0; border: 1px solid #cbd0e3; border-radius: 9px; padding: 9px 11px; color: inherit; background: white; }
+input, select, textarea { width: 100%; min-width: 0; border: 1px solid #cbd0e3; border-radius: 9px; padding: 9px 11px; color: inherit; background: white; }
+textarea { resize: vertical; }
 select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, #56617b 50%), linear-gradient(135deg, #56617b 50%, transparent 50%); background-position: right 15px center, right 10px center; background-repeat: no-repeat; background-size: 5px 5px; padding-right: 28px; }
 input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--purple); }
 .checkbox { display: flex; align-items: center; gap: 6px; }
