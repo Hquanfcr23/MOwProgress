@@ -5,9 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Lên lịch học, hoàn thành nhiệm vụ và tích lũy XP cho từng kỹ năng.">
   <title>Mow Progress · Không gian học tập</title>
-  <link rel="stylesheet" href="./style.css?v=2026.12.06-1">
+  <script>
+    (() => {
+      const key = "mow-progress-theme";
+      const root = document.documentElement;
+      try {
+        if (localStorage.getItem(key) === "dark") root.dataset.theme = "dark";
+      } catch {
+        // The switch still works for the current page.
+      }
+      document.addEventListener("DOMContentLoaded", () => {
+        const toggle = document.getElementById("theme-toggle");
+        const sync = () => toggle.setAttribute("aria-pressed", String(root.dataset.theme === "dark"));
+        sync();
+        toggle.addEventListener("click", () => {
+          const theme = root.dataset.theme === "dark" ? "light" : "dark";
+          root.dataset.theme = theme;
+          sync();
+          try { localStorage.setItem(key, theme); } catch { /* Keep the in-page choice. */ }
+        });
+      });
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css?v=2026.12.06-2">
   <script src="./streak.js?v=2026.12.05-2" defer></script>
-  <script src="./app.js?v=2026.12.06-1" defer></script>
+  <script src="./app.js?v=2026.12.06-2" defer></script>
 </head>
 <body>
   <div class="workspace">
@@ -27,7 +49,13 @@
       </footer>
     </aside>
     <main>
-      <header class="top"><span>Không gian cá nhân</span><span id="today-label"></span></header>
+      <header class="top">
+        <span>Không gian cá nhân</span>
+        <div class="top-actions">
+          <span id="today-label"></span>
+          <button type="button" class="secondary theme-toggle" id="theme-toggle" aria-pressed="false"><span aria-hidden="true">☾</span> Chế độ tối</button>
+        </div>
+      </header>
       <nav class="page-views" aria-label="Chế độ xem">
         <button type="button" class="view-button" id="show-dashboard" aria-pressed="true">Tiến độ</button>
         <button type="button" class="view-button" id="show-history" aria-pressed="false">Lịch sử</button>
