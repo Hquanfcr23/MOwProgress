@@ -19,7 +19,7 @@ h1, h2, p { margin: 0; }
 .workspace { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100dvh; }
 aside { background: var(--surface); border-right: 1px solid var(--line); padding: 27px 19px; display: flex; flex-direction: column; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.13rem; letter-spacing: -.025em; }
-.brand-mark { display: grid; place-items: center; background: #5644ce; color: white; width: 42px; height: 42px; border-radius: 13px; font-size: 1.45rem; box-shadow: 0 5px 13px #5744ce45; }
+.brand-mark { display: block; flex: 0 0 42px; width: 42px; height: 42px; filter: drop-shadow(0 3px 5px #9e6a2838); }
 .brand small { display: block; color: var(--muted); font-size: .8rem; font-weight: 500; margin-top: 2px; letter-spacing: 0; }
 .sidebar-title { display: flex; align-items: center; justify-content: space-between; margin-top: 36px; }
 .sidebar-title h2, .top { font-size: .875rem; color: var(--muted); font-weight: 650; }
