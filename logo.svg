@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="bg" cx="35%" cy="25%" r="90%"><stop stop-color="#19253c"/><stop offset="1" stop-color="#080e1c"/></radialGradient>
+    <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff19a"/><stop offset=".45" stop-color="#f7c449"/><stop offset="1" stop-color="#b77620"/></linearGradient>
+    <linearGradient id="flame" x2=".6" y2="1"><stop stop-color="#fff4a0"/><stop offset=".5" stop-color="#ffc337"/><stop offset="1" stop-color="#f47a18"/></linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="62" fill="url(#gold)"/>
+  <circle cx="64" cy="64" r="58.5" fill="url(#bg)"/>
+  <g fill="url(#gold)">
+    <path d="M56 43h16v5H56zM51 51h26v5H51zM46 59h36v5H46zM41 67h46v5H41zM36 75h56v5H36zM31 83h66v5H31zM26 91h76v6H26z"/>
+    <path d="M64 15c1.8 10 4 12 13 15-9 2-11.2 5-13 15-2-10-4-13-13-15 9-3 11-5 13-15z"/>
+  </g>
+  <path d="M70 38c22 24 13 48-9 61H34c27-8 43-23 45-39 1-8-2-15-9-22z" fill="#101727" stroke="#101727" stroke-width="3"/>
+  <path d="M70 38c22 24 13 48-9 61H34c27-8 43-23 45-39 1-8-2-15-9-22z" fill="url(#flame)"/>
+</svg>
